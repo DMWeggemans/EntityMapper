@@ -1,4 +1,4 @@
 <Solution>
-  <Project Path="../../../../../../Documents/Persoonlijk/Mijn Projecten/NUGET packages/EntityMapper/EntityMapper.Core/EntityMapper.Core.csproj" />
-  <Project Path="../../../../../../Documents/Persoonlijk/Mijn Projecten/NUGET packages/EntityMapper/EntityMapper.Generator/EntityMapper.Generator.csproj" />
+  <Project Path="EntityMapper.Core/EntityMapper.Core.csproj" />
+  <Project Path="EntityMapper.Generator/EntityMapper.Generator.csproj" />
 </Solution>

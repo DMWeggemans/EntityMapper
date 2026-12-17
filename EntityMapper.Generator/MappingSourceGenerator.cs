@@ -5,6 +5,7 @@ using EntityMapper.Generator.Enums;
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using System.Linq;
+using EntityMapper.Generator.Extensions;
 
 namespace EntityMapper.Generator
 {
@@ -14,7 +15,7 @@ namespace EntityMapper.Generator
         public void Initialize(IncrementalGeneratorInitializationContext context)
         {
             IncrementalValuesProvider<bool> calls = context.SyntaxProvider.CreateSyntaxProvider(
-                static (node, _) => node is InvocationExpressionSyntax invocation && invocation.Expression.ToString().Contains("GenericRepository"),
+                static (node, _) => node is InvocationExpressionSyntax invocation && invocation.Expression.ToString().Contains("UseGenericRepository"),
                 static (context, _) => ((InvocationExpressionSyntax) context.Node).ToString().Contains("UseMapping()")
             );
 
@@ -37,8 +38,8 @@ namespace EntityMapper.Generator
                 RepositoryInfo genericInterface = classes.FirstOrDefault(info => info.Kind == RepositoryKind.GenericInterface);
                 ImmutableArray<RepositoryInfo> customRepositories = classes.Where(info => info.Kind == RepositoryKind.CustomRepository).Distinct().ToImmutableArray();
 
-                string code = MapperFunctions.GenerateCode(usesMapping, genericInterface.FullName, genericImplementation.FullName, customRepositories);
-                context.AddSource("EntityMapper.Generated.g.cs", code);
+                context.AddSource("GeneratedServiceRegistrations.g.cs", GenerateServiceRegistrations.Build(genericInterface.FullName, genericImplementation.FullName, customRepositories));
+                context.AddSource("GeneratedMappingConfiguration.g.cs", GenerateMappingConfiguration.Build(usesMapping));
             });
         }
     }

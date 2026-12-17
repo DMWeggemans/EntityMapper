@@ -5,7 +5,7 @@ namespace EntityMapper.Core.Extensions
 {
     public static class DbContextRepositoryOptionsExtensions
     {
-        public static DbContextOptionsBuilder GenericRepository(this DbContextOptionsBuilder builder, Action<RepositoryOptions>? configure = null)
+        public static DbContextOptionsBuilder UseGenericRepository(this DbContextOptionsBuilder builder, Action<RepositoryOptions>? configure = null)
         {
             RepositoryOptions options = new RepositoryOptions();
 
