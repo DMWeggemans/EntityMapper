@@ -1,17 +1,17 @@
-﻿using Microsoft.EntityFrameworkCore;
-using EntityMapper.Core.Models;
+﻿using EntityMapper.Core.Models;
 
 namespace EntityMapper.Core.Extensions
 {
     public static class DbContextRepositoryOptionsExtensions
     {
-        public static DbContextOptionsBuilder UseGenericRepository(this DbContextOptionsBuilder builder, Action<RepositoryOptions>? configure = null)
+        public static RepositoryOptions UseMapping(this RepositoryOptions options, Action<RepositoryOptions>? configure = null)
         {
-            RepositoryOptions options = new RepositoryOptions();
+            ArgumentNullException.ThrowIfNull(options);
 
+            options.UseMapping();
             configure?.Invoke(options);
 
-            return builder;
+            return options;
         }
     }
 }

@@ -1,7 +1,18 @@
 ﻿namespace EntityMapper.Core.Models
 {
-    internal static class MappingScope
+    public static class MappingScope
     {
-        public static readonly AsyncLocal<ScopeData> Current = new AsyncLocal<ScopeData>();
+        private static readonly AsyncLocal<ScopeData?> _current = new AsyncLocal<ScopeData?>();
+        public static ScopeData? Current => _current.Value;
+
+        public static ScopeData? Swap(ScopeData? next)
+        {
+            ScopeData? previous = Current;
+            _current.Value = next;
+            return previous;
+        }
+
+        public static void Restore(ScopeData? previous)
+            => _current.Value = previous;
     }
 }

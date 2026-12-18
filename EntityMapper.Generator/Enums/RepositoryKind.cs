@@ -2,8 +2,8 @@
 {
     public enum RepositoryKind
     {
-        GenericInterface,
-        GenericImplementation,
-        CustomRepository
+        Unknown = 0,
+        Generic = 1,
+        Custom = 2
     }
 }

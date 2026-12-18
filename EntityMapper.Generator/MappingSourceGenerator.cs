@@ -14,32 +14,30 @@ namespace EntityMapper.Generator
     {
         public void Initialize(IncrementalGeneratorInitializationContext context)
         {
-            IncrementalValuesProvider<bool> calls = context.SyntaxProvider.CreateSyntaxProvider(
-                static (node, _) => node is InvocationExpressionSyntax invocation && invocation.Expression.ToString().Contains("UseGenericRepository"),
-                static (context, _) => ((InvocationExpressionSyntax) context.Node).ToString().Contains("UseMapping()")
-            );
+            IncrementalValueProvider<ImmutableArray<RepositoryInfo>> repositories = context.SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => node is ClassDeclarationSyntax,
+                static (context, _) => MapperFunctions.TryInspectRepository((ClassDeclarationSyntax) context.Node, context.SemanticModel)
+            ).Where(static info => info is not null).Select(static (info, _) => info!.Value).Collect();
 
-            IncrementalValuesProvider<RepositoryInfo> types = context.SyntaxProvider.CreateSyntaxProvider(
-                static (node, _) => node is ClassDeclarationSyntax { BaseList: not null },
-                static (context, _) => MapperFunctions.InspectClass((ClassDeclarationSyntax) context.Node, context.SemanticModel)
-            ).Where(static info => info is not null).Select(static (info, _) => info!.Value);
+            IncrementalValueProvider<ImmutableArray<MapperInfo>> mappers = context.SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => node is InvocationExpressionSyntax,
+                static (context, _) => MapperFunctions.TryInspectMapper((InvocationExpressionSyntax) context.Node, context.SemanticModel)
+            ).Where(static info => info is not null).Select(static (info, _) => info!.Value).Collect();
 
-            IncrementalValueProvider<(ImmutableArray<bool>, ImmutableArray<RepositoryInfo>)> combinations = calls.Collect().Combine(types.Collect());
-
-            context.RegisterSourceOutput(combinations, static (context, data) =>
+            context.RegisterSourceOutput(repositories, static (source, repositories) =>
             {
-                (ImmutableArray<bool> calls, ImmutableArray<RepositoryInfo> classes) = data;
-                if (calls.IsEmpty)
-                    return;
+                source.AddSource(
+                    "GeneratedRepositoryRegistry.g.cs",
+                    GenerateServiceRegistrations.Generate(repositories)
+                );
+            });
 
-                bool usesMapping = calls.Any(isEnabled => isEnabled);
-
-                RepositoryInfo genericImplementation = classes.FirstOrDefault(info => info.Kind == RepositoryKind.GenericImplementation);
-                RepositoryInfo genericInterface = classes.FirstOrDefault(info => info.Kind == RepositoryKind.GenericInterface);
-                ImmutableArray<RepositoryInfo> customRepositories = classes.Where(info => info.Kind == RepositoryKind.CustomRepository).Distinct().ToImmutableArray();
-
-                context.AddSource("GeneratedServiceRegistrations.g.cs", GenerateServiceRegistrations.Build(genericInterface.FullName, genericImplementation.FullName, customRepositories));
-                context.AddSource("GeneratedMappingConfiguration.g.cs", GenerateMappingConfiguration.Build(usesMapping));
+            context.RegisterSourceOutput(mappers, static (source, mappers) =>
+            {
+                source.AddSource(
+                    "GeneratedMapperExtensions.g.cs",
+                    GenerateMappingConfiguration.Generate(mappers)
+                );
             });
         }
     }

@@ -1,34 +1,16 @@
-﻿using EntityMapper.Core.Functions;
-using System.Linq.Expressions;
+﻿using EntityMapper.Core.Interfaces;
+using EntityMapper.Core.Functions;
 using System.Reflection;
+using System.Linq.Expressions;
 
 namespace EntityMapper.Core.Models
 {
-    public class MappingProxy<TRepository> : DispatchProxy
+    public sealed class MappingProxy<TRepository, TEntity, TResult>(TRepository repository, ScopeData scope) : IMappingProxy where TRepository : class
     {
-        private TRepository _target = default!;
-        private LambdaExpression _selector = default!;
+        public TRepository Repository { get; } = repository;
+        public ScopeData Scope { get; } = scope;
 
-        internal void Initialize(TRepository target, LambdaExpression selector)
-        {
-            _target = target;
-            _selector = selector;
-        }
-
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
-        {
-            MethodInfo method = _target!.GetType()
-                .GetMethod(
-                    targetMethod!.Name,
-                    [..targetMethod.GetParameters().Select(p => p.ParameterType)]
-                )!;
-
-            MethodInfo helper = typeof(MappingProxy<TRepository>).GetMethod(
-                nameof(MapperFunctions.RunScopeAsync),
-                BindingFlags.NonPublic | BindingFlags.Static
-            )!;
-
-            return helper.Invoke(null, [_target, method, args, _selector]);
-        }
+        public MappingProxy<TRepository, TEntity, TNext> Map<TNext>(Expression<Func<TEntity, TNext>> selector)
+            => throw new InvalidOperationException("Double .Map(...) calls on the same repository chain are not allowed. Use a single .Map(...) projection per query.");
     }
 }
