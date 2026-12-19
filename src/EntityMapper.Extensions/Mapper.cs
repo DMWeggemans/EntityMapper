@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
+using EntityMapper.Models;
 
-namespace EntityMapper.Models
+namespace EntityMapper.Extensions
 {
     public static class Mapper
     {

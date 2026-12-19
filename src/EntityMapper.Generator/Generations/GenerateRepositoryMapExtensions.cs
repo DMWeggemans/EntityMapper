@@ -16,20 +16,20 @@ namespace EntityMapper.Generator.Generations
             if (info.HasExpressionExpander)
                 builder.AppendLine("using EntityMapper.Core.Functions;");
             builder.AppendLine();
-            builder.AppendLine($"namespace {info.Namespace}");
+            builder.AppendLine("namespace EntityMapper.Extensions");
             builder.AppendLine("{");
             builder.AppendLine($"    public static class {info.ExtensionsClassName}");
             builder.AppendLine("    {");
-            builder.AppendLine($"        public static {info.ProxyClassName}<TResult> Map<TResult>(this {info.FullyQualifiedInterfaceName} repository, Expression<Func<{info.EntityTypeName}, TResult>> selector)");
-            builder.AppendLine($"            => new {info.ProxyClassName}<TResult>(repository, selector);");
+            builder.AppendLine($"        public static global::{info.Namespace}.{info.ProxyClassName}<TResult> Map<TResult>(this {info.FullyQualifiedInterfaceName} repository, Expression<Func<{info.EntityTypeName}, TResult>> selector)");
+            builder.AppendLine($"            => new global::{info.Namespace}.{info.ProxyClassName}<TResult>(repository, selector);");
             builder.AppendLine();
-            builder.AppendLine($"        public static {info.ProxyClassName}<TResult> Map<TResult>(this {info.FullyQualifiedInterfaceName} repository, Expression<Func<{info.EntityTypeName}, MapperExpression<{info.EntityTypeName}, TResult>>> selector)");
+            builder.AppendLine($"        public static global::{info.Namespace}.{info.ProxyClassName}<TResult> Map<TResult>(this {info.FullyQualifiedInterfaceName} repository, Expression<Func<{info.EntityTypeName}, MapperExpression<{info.EntityTypeName}, TResult>>> selector)");
             builder.AppendLine("        {");
             builder.AppendLine("            if (selector is null) throw new ArgumentNullException(nameof(selector));");
             if (info.HasExpressionExpander)
             {
                 builder.AppendLine("            var expanded = ExpressionExpander.UnwrapMapperExpression(selector);");
-                builder.AppendLine($"            return new {info.ProxyClassName}<TResult>(repository, expanded);");
+                builder.AppendLine($"            return new global::{info.Namespace}.{info.ProxyClassName}<TResult>(repository, expanded);");
             }
             else
             {

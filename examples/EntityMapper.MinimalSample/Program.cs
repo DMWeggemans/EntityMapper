@@ -1,3 +1,4 @@
+using EntityMapper.Extensions;
 using EntityMapper.Core.Extensions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;

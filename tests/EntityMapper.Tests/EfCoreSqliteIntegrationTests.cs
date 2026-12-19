@@ -1,3 +1,4 @@
+using EntityMapper.Extensions;
 using EntityMapper.Core.Extensions;
 using EntityMapper.Core.Functions;
 using EntityMapper.Tests.Data;

@@ -50,8 +50,9 @@ public sealed class MappingSourceGeneratorTests
         Assert.Contains("=> Queryable.Select(_repository.Query(), _projection);", proxyText);
         Assert.Contains("=> _repository.SaveChangesAsync(cancellationToken);", proxyText);
 
-        Assert.Contains("public static UserRepositoryMapProxy<TResult> Map<TResult>(this global::Sample.Data.IUserRepository repository, Expression<Func<global::Sample.Data.User, TResult>> selector)", extText);
-        Assert.Contains("public static UserRepositoryMapProxy<TResult> Map<TResult>(this global::Sample.Data.IUserRepository repository, Expression<Func<global::Sample.Data.User, MapperExpression<global::Sample.Data.User, TResult>>> selector)", extText);
+        Assert.Contains("namespace EntityMapper.Extensions", extText);
+        Assert.Contains("public static global::Sample.Data.UserRepositoryMapProxy<TResult> Map<TResult>(this global::Sample.Data.IUserRepository repository, Expression<Func<global::Sample.Data.User, TResult>> selector)", extText);
+        Assert.Contains("public static global::Sample.Data.UserRepositoryMapProxy<TResult> Map<TResult>(this global::Sample.Data.IUserRepository repository, Expression<Func<global::Sample.Data.User, MapperExpression<global::Sample.Data.User, TResult>>> selector)", extText);
 
         var compileErrors = outputCompilation.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
         Assert.Empty(compileErrors);
@@ -63,6 +64,7 @@ public sealed class MappingSourceGeneratorTests
         const string source = """
             using System;
             using System.Linq.Expressions;
+            using EntityMapper.Extensions;
             using EntityMapper.Models;
 
             namespace Sample.Mappers;
@@ -104,6 +106,7 @@ public sealed class MappingSourceGeneratorTests
     public void EmitsGeneratedMapperRegistry_ForValidMapperCreate()
     {
         const string source = """
+            using EntityMapper.Extensions;
             using EntityMapper.Models;
 
             namespace Sample.Mappers;

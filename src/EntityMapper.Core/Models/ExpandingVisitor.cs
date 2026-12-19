@@ -1,4 +1,5 @@
 using EntityMapper.Models;
+using EntityMapper.Extensions;
 using System.Linq.Expressions;
 using System.Reflection;
 

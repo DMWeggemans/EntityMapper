@@ -1,3 +1,4 @@
+using EntityMapper.Extensions;
 using EntityMapper.Models;
 using Project.Application.Dtos;
 using Project.Domain.Entities;

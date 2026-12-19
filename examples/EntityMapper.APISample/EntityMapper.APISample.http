@@ -1,0 +1,10 @@
+@baseUrl = http://localhost:5170
+
+### Get all users (DTO projection in SQL, including nested refresh-token DTOs)
+GET {{baseUrl}}/api/users
+
+### Get the seeded user by email
+GET {{baseUrl}}/api/users/by-email?email=ada%40example.com
+
+### User not found
+GET {{baseUrl}}/api/users/by-email?email=missing%40example.com

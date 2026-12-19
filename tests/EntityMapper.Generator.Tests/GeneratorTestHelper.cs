@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Linq.Expressions;
 using EntityMapper.Core.Functions;
+using EntityMapper.Extensions;
 using EntityMapper.Generator;
 using EntityMapper.Models;
 using Microsoft.CodeAnalysis;
@@ -26,6 +27,7 @@ internal static class GeneratorTestHelper
         EnsureReference(references, typeof(IQueryable));
         EnsureReference(references, typeof(Queryable));
         EnsureReference(references, typeof(Mapper));
+        EnsureReference(references, typeof(MapperExpression<,>));
         EnsureReference(references, typeof(ExpressionExpander));
 
         CSharpCompilation compilation = CSharpCompilation.Create(

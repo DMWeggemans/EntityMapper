@@ -15,7 +15,7 @@ namespace EntityMapper.Generator.Functions
             if (model.GetSymbolInfo(node).Symbol is not IMethodSymbol methodSymbol)
                 return null;
 
-            if (methodSymbol.ContainingType?.ToDisplayString() != "EntityMapper.Models.Mapper")
+            if (methodSymbol.ContainingType?.ToDisplayString() != "EntityMapper.Extensions.Mapper")
                 return null;
 
             string ns = node.FirstAncestorOrSelf<BaseNamespaceDeclarationSyntax>()?.Name.ToString() ?? "EntityMapper.Generated";
