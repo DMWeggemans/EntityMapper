@@ -1,4 +1,6 @@
 <Solution>
   <Project Path="EntityMapper.Core/EntityMapper.Core.csproj" />
+  <Project Path="EntityMapper.Extensions/EntityMapper.Extensions.csproj" />
   <Project Path="EntityMapper.Generator/EntityMapper.Generator.csproj" />
+  <Project Path="EntityMapper.Models/EntityMapper.Models.csproj" />
 </Solution>

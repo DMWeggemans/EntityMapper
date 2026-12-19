@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+
+		<PackageId>EntityMapper.Extensions</PackageId>
+		<Version>10.0.16</Version>
+		<Authors>D.M. Weggemans</Authors>
+		<RootNamespace>EntityMapper.Extensions</RootNamespace>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\EntityMapper.Models\EntityMapper.Models.csproj" />
+	</ItemGroup>
+
+</Project>

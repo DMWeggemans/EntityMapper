@@ -1,8 +1,7 @@
-﻿using Microsoft.CodeAnalysis.CSharp.Syntax;
+using EntityMapper.Generator.Diagnostics;
 using EntityMapper.Generator.Models;
-using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
-using System.Linq;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace EntityMapper.Generator.Functions
 {
@@ -10,26 +9,67 @@ namespace EntityMapper.Generator.Functions
     {
         public static MapperInfo? TryInspectMapper(InvocationExpressionSyntax node, SemanticModel model)
         {
-            if (node.Expression is not GenericNameSyntax generic || generic.Identifier.Text != "Mapper" || generic.TypeArgumentList.Arguments.Count != 2)
+            if (node.Expression is not MemberAccessExpressionSyntax memberAccess || memberAccess.Name.Identifier.Text != "Create")
                 return null;
 
-            string sourceType = model.GetTypeInfo(generic.TypeArgumentList.Arguments[0]).Type?.ToDisplayString() ?? generic.TypeArgumentList.Arguments[0].ToString();
-            string resultType = model.GetTypeInfo(generic.TypeArgumentList.Arguments[1]).Type?.ToDisplayString() ?? generic.TypeArgumentList.Arguments[1].ToString();
+            if (model.GetSymbolInfo(node).Symbol is not IMethodSymbol methodSymbol)
+                return null;
 
-            string result = resultType.Split('.').Last();
-            ImmutableArray<string> parameters = ImmutableArray<string>.Empty;
+            if (methodSymbol.ContainingType?.ToDisplayString() != "EntityMapper.Models.Mapper")
+                return null;
 
-            if (node.ArgumentList.Arguments.Count > 1)
-                parameters = [..node.ArgumentList.Arguments
-                    .Skip(1)
-                    .Select((argument, index) =>
-                    {
-                        string type = model.GetTypeInfo(argument.Expression).Type?.ToDisplayString() ?? "object?";
-                        return $"{type} p{index}";
-                    })];
+            string ns = node.FirstAncestorOrSelf<BaseNamespaceDeclarationSyntax>()?.Name.ToString() ?? "EntityMapper.Generated";
+            int argCount = node.ArgumentList.Arguments.Count;
 
-            string name = node.FirstAncestorOrSelf<BaseNamespaceDeclarationSyntax>()?.Name.ToString() ?? "EntityMapper.Generated";
-            return new MapperInfo(name, sourceType, resultType, $"To{result}", parameters);
+            if (argCount != 1 && argCount != 2)
+            {
+                return new MapperInfo(
+                    ns,
+                    string.Empty,
+                    string.Empty,
+                    false,
+                    new DiagnosticReport(
+                        MappingDiagnostics.UnsupportedMapperCreate,
+                        node.GetLocation(),
+                        node.ToString(),
+                        $"Expected 1 (unbound) or 2 (bound) arguments, found {argCount}."));
+            }
+
+            bool isBound = argCount == 2;
+            ITypeSymbol? returnType = methodSymbol.ReturnType;
+            if (returnType is not INamedTypeSymbol namedReturn || namedReturn.TypeArguments.Length != 2)
+            {
+                return new MapperInfo(
+                    ns,
+                    string.Empty,
+                    string.Empty,
+                    isBound,
+                    new DiagnosticReport(
+                        MappingDiagnostics.UnsupportedMapperCreate,
+                        node.GetLocation(),
+                        node.ToString(),
+                        "Return type could not be resolved to MapperExpression<TSource, TResult>."));
+            }
+
+            ExpressionSyntax expressionArg = node.ArgumentList.Arguments[isBound ? 1 : 0].Expression;
+            if (expressionArg is not LambdaExpressionSyntax)
+            {
+                return new MapperInfo(
+                    ns,
+                    namedReturn.TypeArguments[0].ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                    namedReturn.TypeArguments[1].ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                    isBound,
+                    new DiagnosticReport(
+                        MappingDiagnostics.UnsupportedMapperCreate,
+                        expressionArg.GetLocation(),
+                        node.ToString(),
+                        "Expression argument should be an inline lambda expression for SQL translation."));
+            }
+
+            string sourceType = namedReturn.TypeArguments[0].ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+            string resultType = namedReturn.TypeArguments[1].ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+
+            return new MapperInfo(ns, sourceType, resultType, isBound, null);
         }
     }
 }

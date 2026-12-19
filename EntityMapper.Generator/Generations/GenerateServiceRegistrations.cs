@@ -1,10 +1,10 @@
-﻿using EntityMapper.Generator.Models;
+using EntityMapper.Generator.Models;
 using System.Collections.Immutable;
 using System.Text;
 
-namespace EntityMapper.Generator.Extensions
+namespace EntityMapper.Generator.Generations
 {
-    public class GenerateServiceRegistrations
+    public static class GenerateServiceRegistrations
     {
         public static string Generate(ImmutableArray<RepositoryInfo> repositories)
         {
@@ -13,17 +13,21 @@ namespace EntityMapper.Generator.Extensions
             builder.AppendLine("#nullable enable");
             builder.AppendLine("using EntityMapper.Core.Models;");
             builder.AppendLine();
-            builder.AppendLine("namespace EntityMapper.Generated;");
-            builder.AppendLine();
-            builder.AppendLine("public static class GeneratedRepositoryRegistry");
+            builder.AppendLine("namespace EntityMapper.Generated");
             builder.AppendLine("{");
-            builder.AppendLine("    public static void Configure(RepositoryOptions options)");
+            builder.AppendLine("    public static class GeneratedRepositoryRegistry");
             builder.AppendLine("    {");
-            builder.AppendLine("        options.UseMapping();");
+            builder.AppendLine("        public static void Configure(RepositoryOptions options)");
+            builder.AppendLine("        {");
+            builder.AppendLine("            options.UseMapping();");
 
-            foreach (var repo in repositories)
-                builder.AppendLine($"        // Discovered repository: {repo.Namespace}.{repo.TypeName} ({repo.Kind})");
+            foreach (RepositoryInfo repo in repositories)
+            {
+                if (!string.IsNullOrEmpty(repo.InterfaceName))
+                    builder.AppendLine($"            // Discovered repository: {repo.Namespace}.{repo.InterfaceName} -> {repo.EntityTypeName}");
+            }
 
+            builder.AppendLine("        }");
             builder.AppendLine("    }");
             builder.AppendLine("}");
             return builder.ToString();

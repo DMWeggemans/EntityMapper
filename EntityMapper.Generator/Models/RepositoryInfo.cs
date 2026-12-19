@@ -1,14 +1,19 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
 using EntityMapper.Generator.Enums;
 
 namespace EntityMapper.Generator.Models
 {
     public record struct RepositoryInfo(
         string Namespace,
-        string TypeName,
-        string? InterfaceName,
+        string InterfaceName,
+        string FullyQualifiedInterfaceName,
         string EntityTypeName,
+        string ProxyClassName,
+        string ExtensionsClassName,
         RepositoryKind Kind,
-        ImmutableArray<string> QueryMethods
+        bool HasExpressionExpander,
+        bool HasMappingScope,
+        ImmutableArray<RepositoryMethodInfo> Methods,
+        ImmutableArray<DiagnosticReport> Diagnostics
     );
 }

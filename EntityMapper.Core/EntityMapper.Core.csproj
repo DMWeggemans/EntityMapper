@@ -1,9 +1,10 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
 		<TargetFramework>net10.0</TargetFramework>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
+		<EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
 
 		<PackageId>EntityMapper.Core</PackageId>
 		<Version>10.0.16</Version>
@@ -15,7 +16,8 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\EntityMapper.Generator\EntityMapper.Generator.csproj" PrivateAssets="all" />
+		<ProjectReference Include="..\EntityMapper.Extensions\EntityMapper.Extensions.csproj" />
+		<ProjectReference Include="..\EntityMapper.Generator\EntityMapper.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
 		<None Include="..\EntityMapper.Generator\bin\$(Configuration)\netstandard2.0\EntityMapper.Generator.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
 	</ItemGroup>
 
