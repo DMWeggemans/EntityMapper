@@ -1,0 +1,11 @@
+{
+  "solution": {
+    "path": "EntityMapper.slnx",
+    "projects": [
+      "src/EntityMapper.Core/EntityMapper.Core.csproj",
+      "src/EntityMapper.Extensions/EntityMapper.Extensions.csproj",
+      "src/EntityMapper.Generator/EntityMapper.Generator.csproj",
+      "src/EntityMapper.Models/EntityMapper.Models.csproj"
+    ]
+  }
+}

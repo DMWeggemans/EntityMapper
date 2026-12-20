@@ -1,4 +1,4 @@
-namespace EntityMapper.APISample.Application.DTOs;
-
-/// <summary>Expiration information for a refresh token.</summary>
-public sealed record TokenExpiryDto(DateTimeOffset ExpiresOn);
+namespace EntityMapper.APISample.Application.DTOs
+{
+    public sealed record TokenExpiryDTO(DateTimeOffset ExpiresOn);
+}

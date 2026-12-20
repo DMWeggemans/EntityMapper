@@ -1,49 +1,58 @@
-using EntityMapper.Extensions;
-using EntityMapper.Core.Extensions;
-using Microsoft.Data.Sqlite;
+using EntityMapper.MinimalSample.Application.Extensions.Mappings;
+using EntityMapper.MinimalSample.Infrastructure.Repositories;
+using EntityMapper.MinimalSample.Infrastructure.Persistence;
+using EntityMapper.MinimalSample.Domain.Interfaces;
+using EntityMapper.MinimalSample.Application.DTOs;
+using EntityMapper.MinimalSample.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
-using Project.Application.Dtos;
-using Project.Application.Extensions;
-using Project.Domain.Entities;
-using Project.Domain.Interfaces;
-using Project.Infrastructure.Data;
-using Project.Infrastructure.Repositories;
+using EntityMapper.Core.Extensions;
+using EntityMapper.Extensions;
+using Microsoft.Data.Sqlite;
 
-using SqliteConnection connection = new("Data Source=:memory:");
-connection.Open();
-
-DbContextOptions<SampleDbContext> options = new DbContextOptionsBuilder<SampleDbContext>()
-    .UseSqlite(connection)
-    .UseMapping()
-    .Options;
-
-using SampleDbContext context = new(options);
-context.Database.EnsureCreated();
-
-User seededUser = new()
+namespace EntityMapper.MinimalSample
 {
-    UserName = "ada",
-    Email = "ada@example.com",
-    RefreshTokens = [new RefreshToken { ExpiresOn = new DateTime(2027, 12, 31) }]
-};
-context.Users.Add(seededUser);
-context.SaveChanges();
+    public static class Program
+    {
+        public static async Task Main(string[] args)
+        {
+            using SqliteConnection connection = new SqliteConnection("Data Source=:memory:");
+            connection.Open();
 
-// In-memory mapping
-UserLoginDto inMemoryDto = seededUser.ToUserLoginDto().InMemory();
-Console.WriteLine($"InMemory: {inMemoryDto.UserName} ({inMemoryDto.RefreshTokens.Count} token)");
+            DbContextOptions<ApplicationDBContext> options = new DbContextOptionsBuilder<ApplicationDBContext>()
+                .UseSqlite(connection)
+                .UseMapping()
+                .Options;
 
-// SQL-translated mapping directly on custom repository methods (no .Query() or .Repository hop)
-IUserRepository userRepository = new UserRepository(context);
+            using ApplicationDBContext context = new ApplicationDBContext(options);
+            context.Database.EnsureCreated();
 
-UserLoginDto? sqlDto = await userRepository
-    .Map(u => u.ToUserLoginDto())
-    .GetByEmailAsync("ada@example.com");
+            User seededUser = new User()
+            {
+                UserName = "ada",
+                Email = "ada@example.com",
+                RefreshTokens = [
+                    new RefreshToken()
+                    {
+                        ExpiresOn = new DateTime(2027, 12, 31)
+                    }]
+            };
+            context.Users.Add(seededUser);
+            context.SaveChanges();
 
-Console.WriteLine($"SQL GetByEmailAsync: {sqlDto?.UserName} ({sqlDto?.RefreshTokens.Count} token)");
+            IUserRepository userRepository = new UserRepository(context);
 
-List<UserLoginDto> allDtos = await userRepository
-    .Map(u => u.ToUserLoginDto())
-    .GetAllAsync();
+            UserLoginDTO inMemoryDto = seededUser.ToUserLoginDTO().InMemory();
+            Console.WriteLine($"InMemory: {inMemoryDto.UserName} ({inMemoryDto.RefreshTokens.Count} token)");
 
-Console.WriteLine($"SQL GetAllAsync: {allDtos.Count} user(s)");
+            UserLoginDTO? sqlDto = await userRepository
+                .Map(u => u.ToUserLoginDTO())
+                .GetByEmailAsync("ada@example.com");
+            Console.WriteLine($"SQL GetByEmailAsync: {sqlDto?.UserName} ({sqlDto?.RefreshTokens.Count} token)");
+
+            List<UserLoginDTO> allDtos = await userRepository
+                .Map(u => u.ToUserLoginDTO())
+                .GetAllAsync();
+            Console.WriteLine($"SQL GetAllAsync: {allDtos.Count} user(s)");
+        }
+    }
+}

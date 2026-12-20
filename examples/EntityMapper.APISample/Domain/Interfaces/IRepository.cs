@@ -1,7 +1,7 @@
-namespace EntityMapper.APISample.Domain.Interfaces;
-
-public interface IRepository<TEntity>
-    where TEntity : class
+namespace EntityMapper.APISample.Domain.Interfaces
 {
-    Task<List<TEntity>> GetAllAsync(CancellationToken cancellationToken = default);
+    public interface IRepository<TEntity> where TEntity : class
+    {
+        Task<List<TEntity>> GetAllAsync(CancellationToken cancellationToken = default);
+    }
 }

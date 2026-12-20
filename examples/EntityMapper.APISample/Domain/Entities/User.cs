@@ -1,9 +1,10 @@
-namespace EntityMapper.APISample.Domain.Entities;
-
-public sealed class User
+namespace EntityMapper.APISample.Domain.Entities
 {
-    public int Id { get; set; }
-    public string UserName { get; set; } = string.Empty;
-    public string Email { get; set; } = string.Empty;
-    public List<RefreshToken> RefreshTokens { get; set; } = [];
+    public sealed class User
+    {
+        public int Id { get; set; }
+        public string UserName { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public List<RefreshToken> RefreshTokens { get; set; } = [];
+    }
 }
