@@ -27,12 +27,35 @@ namespace EntityMapper.Generator.Generations
             builder.AppendLine("{");
             builder.AppendLine($"    public static class {info.ExtensionsClassName}");
             builder.AppendLine("    {");
+
+            string typeParamDocs = isOpenGeneric
+                ? "        /// <typeparam name=\"TEntity\">The repository entity type.</typeparam>\n        /// <typeparam name=\"TResult\">The projected result type.</typeparam>"
+                : "        /// <typeparam name=\"TResult\">The projected result type.</typeparam>";
+
+            builder.AppendLine("        /// <summary>");
+            builder.AppendLine("        /// Projects repository queries using <paramref name=\"selector\"/> and returns a typed proxy");
+            builder.AppendLine("        /// whose methods execute the projection against the underlying query provider.");
+            builder.AppendLine("        /// </summary>");
+            builder.AppendLine(typeParamDocs);
+            builder.AppendLine("        /// <param name=\"repository\">The repository instance to project from.</param>");
+            builder.AppendLine("        /// <param name=\"selector\">Projection expression for <typeparamref name=\"TResult\"/>.</param>");
+            builder.AppendLine("        /// <returns>A generated proxy exposing the repository's query and async methods with mapped return types.</returns>");
             builder.AppendLine($"        public static {proxyType} Map{typeParams}(this {info.FullyQualifiedInterfaceName} repository, Expression<Func<{entityParam}, TResult>> selector){constraint}");
             builder.AppendLine($"            => new {proxyType}(repository, selector);");
             builder.AppendLine();
+            builder.AppendLine("        /// <summary>");
+            builder.AppendLine("        /// Projects repository queries using a <see cref=\"MapperExpression{TSource, TResult}\"/> selector");
+            builder.AppendLine("        /// and returns a typed proxy whose methods execute the expanded projection.");
+            builder.AppendLine("        /// </summary>");
+            builder.AppendLine(typeParamDocs);
+            builder.AppendLine("        /// <param name=\"repository\">The repository instance to project from.</param>");
+            builder.AppendLine("        /// <param name=\"selector\">Selector returning a <see cref=\"MapperExpression{TSource, TResult}\"/> for <typeparamref name=\"TResult\"/>.</param>");
+            builder.AppendLine("        /// <returns>A generated proxy exposing the repository's query and async methods with mapped return types.</returns>");
+            builder.AppendLine("        /// <exception cref=\"ArgumentNullException\">Thrown when <paramref name=\"selector\"/> is <see langword=\"null\"/>.</exception>");
             builder.AppendLine($"        public static {proxyType} Map{typeParams}(this {info.FullyQualifiedInterfaceName} repository, Expression<Func<{entityParam}, MapperExpression<{entityParam}, TResult>>> selector){constraint}");
             builder.AppendLine("        {");
             builder.AppendLine("            if (selector is null) throw new ArgumentNullException(nameof(selector));");
+
             if (info.HasExpressionExpander)
             {
                 builder.AppendLine("            var expanded = ExpressionExpander.UnwrapMapperExpression(selector);");

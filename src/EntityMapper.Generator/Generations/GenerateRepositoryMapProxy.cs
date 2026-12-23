@@ -30,13 +30,28 @@ namespace EntityMapper.Generator.Generations
             builder.AppendLine();
             builder.AppendLine($"namespace {info.Namespace}");
             builder.AppendLine("{");
+            builder.AppendLine("    /// <summary>");
+            builder.AppendLine($"    /// Generated projection proxy for <see cref=\"{info.FullyQualifiedInterfaceName}\"/> that forwards");
+            builder.AppendLine("    /// repository methods with the configured projection applied.");
+            builder.AppendLine("    /// </summary>");
+            if (isOpenGeneric)
+                builder.AppendLine("    /// <typeparam name=\"TEntity\">The repository entity type.</typeparam>");
+            builder.AppendLine("    /// <typeparam name=\"TResult\">The projected result type.</typeparam>");
             builder.AppendLine($"    public sealed class {info.ProxyClassName}{typeParams}{constraint}");
             builder.AppendLine("    {");
             builder.AppendLine($"        private readonly {info.FullyQualifiedInterfaceName} _repository;");
             builder.AppendLine($"        private readonly Expression<Func<{entityParam}, TResult>> _projection;");
             builder.AppendLine();
+            builder.AppendLine("        /// <summary>");
+            builder.AppendLine("        /// Gets the expanded projection expression applied by this proxy.");
+            builder.AppendLine("        /// </summary>");
             builder.AppendLine($"        public Expression<Func<{entityParam}, TResult>> Projection => _projection;");
             builder.AppendLine();
+            builder.AppendLine("        /// <summary>");
+            builder.AppendLine($"        /// Initializes a new <see cref=\"{info.ProxyClassName}{typeParams}\"/> instance.");
+            builder.AppendLine("        /// </summary>");
+            builder.AppendLine("        /// <param name=\"repository\">The underlying repository instance.</param>");
+            builder.AppendLine("        /// <param name=\"projection\">Projection expression to apply to mapped queries.</param>");
             builder.AppendLine($"        public {info.ProxyClassName}({info.FullyQualifiedInterfaceName} repository, Expression<Func<{entityParam}, TResult>> projection)");
             builder.AppendLine("        {");
             builder.AppendLine("            _repository = repository ?? throw new ArgumentNullException(nameof(repository));");
@@ -51,6 +66,11 @@ namespace EntityMapper.Generator.Generations
             {
                 builder.AppendLine();
                 string returnType = FormatMappedReturnType(method);
+                builder.AppendLine("        /// <summary>");
+                builder.AppendLine(method.ReturnKind == MappedReturnKind.PassThrough
+                    ? $"        /// Forwards <c>{method.Name}</c> directly to the underlying repository without projection."
+                    : $"        /// Executes <c>{method.Name}</c> with <see cref=\"Projection\"/> applied.");
+                builder.AppendLine("        /// </summary>");
                 builder.AppendLine($"        public {returnType} {method.Name}({method.ParameterList})");
 
                 if (method.ReturnKind == MappedReturnKind.PassThrough)

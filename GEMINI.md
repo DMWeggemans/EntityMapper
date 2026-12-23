@@ -1,95 +1,78 @@
 # EntityMapper — Project Context & Engineering Guide
 
-> **Current Status:** Implementation is **PAUSED**. Do not modify repository or package files until the user explicitly unpauses.
+> **Current Status:** All core phases, generator validations, diagnostics (`EM0001`–`EM0009`), XML documentation, tests, samples, and `README.md` are **complete and verified**.
 
 ---
 
-## 1. What We Have Done (Decisions & Design Analysis)
+## 1. What We Have Done (Architecture & Key Decisions)
 
-- **Audited the mock `.txt` sketch** against C# language rules and EF Core query translation:
-  - Confirmed the package dependency graph (`Models` → `Extensions` → `Core`) and EF Core `AddDbContext` configuration hook (`UseGenericRepository<IRepository, Repository>().UseMapping()`) are viable.
-  - Identified why returning `IUserRepository` directly from `.Map(...)` cannot morph `GetByEmailAsync` from `Task<User?>` to `Task<UserLoginDTO?>` (C# binds method return types statically), validating the need for a Roslyn incremental source generator to emit typed proxy/forwarding methods without a `.Repository` hop.
-  - Confirmed C# does **not** support overloading the `()` invocation operator, so a single identifier cannot simultaneously be a zero-arg method (`token.ToTokenExpiryDTO()`) and a property with `.InMemory()` (`token.ToTokenExpiryDTO.InMemory()`).
-  - Rejected runtime mode-checking (`if (isSql)` / `AsyncLocal` inside a method) as a fix for EF Core SQL translation, because EF Core translates the `MethodCallExpression` before the method body ever runs.
-  - Rejected `.Compile()` inside nested projection expression trees because EF Core cannot translate it to SQL.
-- **Finalized the `Mapper.Create` duality:**
-  - Unbound template overload: `Mapper.Create<TSource, TResult>(Expression<Func<TSource, TResult>> expression)` with `.InMemory(TSource source)` (supports `public static readonly MapperExpression<TSource, TResult>` fields).
-  - Value-bound overload: `Mapper.Create<TSource, TResult>(TSource source, Expression<Func<TSource, TResult>> expression)` with `.InMemory()`.
-- **Inspected the current GitHub snapshot** (`dmweggemans/entitymapper`, commit `cfe1cfecaa7afe3ff9568a3b61d2df9695aa2f32`):
-  - Currently contains only `EntityMapper.Core`, `EntityMapper.Generator`, and `EntityMapper.slnx`.
-  - `EntityMapper.Models`, `EntityMapper.Extensions`, tests, and `/examples` do not exist yet.
-- **Confirmed NuGet & Roslyn strategy:**
-  - Shipping Roslyn incremental generators in NuGet packages under `analyzers/dotnet/cs` is standard .NET practice.
-  - Local development/testing must use direct analyzer `<ProjectReference>` (`OutputItemType="Analyzer" ReferenceOutputAssembly="false"`) instead of packing `.nupkg` on every edit.
+- **Multi-package layout (`package.slnf`):**
+  - `EntityMapper.Models` (`net10.0`, zero dependencies): `IMapperExpression` and `MapperExpression<TSource, TResult>`.
+  - `EntityMapper.Extensions` (`net10.0`, depends on `Models`): `Mapper.Create(...)` unbound and value-bound overloads.
+  - `EntityMapper.Core` (`net10.0`, depends on `Extensions` & EF Core `10.0.16`): `UseMapping()`, `RepositoryOptions`, `ExpressionExpander`, `ExpandingVisitor`, `ParameterReplacer`, `ExpandedTreeValidator`, `EntityMapperOptionsExtension`, `EntityMapperQueryCompiler`, `MappingScope`, `MapperScope`, `MappingCache`, and `QueryProjectionRewriter`.
+  - `EntityMapper.Generator` (`netstandard2.0`, `Microsoft.CodeAnalysis.CSharp` with `PrivateAssets="all"`): incremental Roslyn source generator shipped under `analyzers/dotnet/cs`.
+- **`Mapper.Create` duality & in-memory execution:**
+  - Unbound template overload: `Mapper.Create<TSource, TResult>(Expression<Func<TSource, TResult>> expression)` with `.InMemory(TSource source)`.
+  - Value-bound overload: `Mapper.Create<TSource, TResult>(TSource source, Expression<Func<TSource, TResult>> expression)` with parameterless `.InMemory()`.
+  - Expression tree stays the single source of truth; `.Compile()` is only used lazily for in-memory execution and rejected inside SQL projection trees.
+- **Recursive fixed-point SQL expansion:**
+  - `ExpressionExpander` expands nested `MapperExpression` calls, `.InMemory(...)` markers, and `static readonly` templates to a fixed point, stripping bound `source` instances in favor of the query root parameter.
+  - `ExpressionExpander.ConfiguredMaxExpansionIterations` syncs directly with `RepositoryOptions.MaxExpansionIterations` configured during `UseMapping(...)`, with validation requiring values `>= 1`.
+  - Uses standalone `ParameterReplacer` (no EF Core internal helpers).
+- **EF Core query interception:**
+  - `options.UseMapping(...)` registers `EntityMapperOptionsExtension` and wraps `IQueryCompiler` with `EntityMapperQueryCompiler`.
+  - Generated proxies execute mapped queryable and async/scalar repository methods inside `MappingScope`, rewriting projections to SQL via `QueryProjectionRewriter` (applying predicates before projection on scalar queries).
+- **Roslyn incremental source generator & diagnostics (`EM0001`–`EM0009`):**
+  - Generic repository contracts use arity suffixes (`_1`, etc.) for proxy and extension names to prevent `CS0101` collisions.
+  - Duplicate extension class checks (`EM0007`) run separately across interfaces and classes so matching interface/implementation pairs don't conflict.
+  - Repository template rules enforce exact `{repositoryName}` token usage, distinct implementation/interface templates (`EM0008`), and required prefix/suffix affixes (`EM0009`).
+- **Documentation & tests:**
+  - Complete XML documentation applied to all public APIs across `Models`, `Extensions`, `Core`, `MappingSourceGenerator`, and generated `*MapProxy` / `*MapExtensions` templates.
+  - `README.md` updated with setup requirements (required vs. optional `UseMapping`), `MaxExpansionIterations`, `SetTemplate`, `.Map(...)`, `.InMemory(...)`, `ExpressionExpander`, `MapperScope.Enter(...)`, and diagnostics table.
+  - Unit, generator, and EF Core SQLite integration tests established in `tests/EntityMapper.Tests` and `tests/EntityMapper.Generator.Tests`.
+  - Sample apps (`examples/EntityMapper.APISample` and `examples/EntityMapper.MinimalSample`) kept excluded from `.nupkg` packing via `package.slnf`.
 
 ---
 
 ## 2. Coding Conventions & Hard Constraints
 
-- **Implementation Gate:** Stay paused until explicitly told to build.
+- **Control & Edits:** Retain complete code and architecture control via direct chat instructions. Do not modify `.csproj` or `.slnx` files unless explicitly requested.
 - **Namespaces:**
-  - Core package namespaces are strictly:
-    - `EntityMapper.Models`
-    - `EntityMapper.Extensions`
-    - `EntityMapper.Core`
-  - Example namespaces (`Project.Application.Extensions`, `Project.Domain.Interfaces`, `Project.Infrastructure.Repositories`) are **only** for `/examples` and should be ignored until `/examples` is built.
-- **Architecture-Agnostic / Programmer-Friendly:**
-  - Must work outside Clean Architecture (single-project apps, minimal APIs, vertical slices, etc.). Do not require `Domain`/`Application`/`Infrastructure` splits or special DI layouts.
-- **Repository Structure:**
-  - Do not cling to the old repo structure/file contents if a clean reset is better, **but keep readable folders** (e.g., `Extensions`, `Functions`, `Interfaces`, `Models`, `Enums`, `Generations`).
-  - Keep `/examples` excluded from `.nupkg` packing.
+  - Core packages: `EntityMapper.Models`, `EntityMapper.Extensions`, `EntityMapper.Core`.
+  - Examples use sample namespaces and remain excluded from `.nupkg` packing.
+- **Architecture-Agnostic:** Works in single-project apps, minimal APIs, vertical slices, or Clean Architecture without enforcing DI or folder layouts.
 - **API Ergonomics:**
-  - **No manual generic boilerplate** (`<TRepository, TEntity, TResult>`) at call sites—infer types from the repository and expression.
-  - **No `.Repository` hop** on `.Map(...)` chains (e.g., `await _userRepository.Map(u => u.ToUserLoginDTO()).GetByEmailAsync(...)`).
-  - **No discarded `this` parameter** workaround forced on consumers for mapper definitions.
-  - Support both:
-    - `static readonly MapperExpression<TSource, TResult>` templates with `.InMemory(entity)`.
-    - Extension/method-style calls (`user.ToUserLoginDTO().InMemory()` and `t.ToTokenExpiryDTO()` inside queries).
-- **Expression Expansion & EF Core:**
-  - **EF Core 10.0.16 (`net10.0`)** is the minimum baseline.
-  - Do **not** depend on internal EF Core helpers (such as `ReplacingExpressionVisitor`); use a custom standalone parameter-replacement visitor.
-  - `.Map(...)` must **auto-inline and recursively expand** (fixed-point) all nested `MapperExpression`s, bound/unbound `InMemory()` markers, and `static readonly` mapper references before EF Core 10 translates the query.
-  - Strip/ignore bound `source` values during SQL expansion, preserve outside parameters as queryable values, and fail loudly on untranslatable nodes instead of falling back silently to client evaluation.
-- **Compiler & Roslyn Compatibility:**
-  - Target the **lowest compiler/Roslyn version** compatible with EF Core 10.0.16 and `IIncrementalGenerator`.
-  - Keep `EntityMapper.Generator` on `netstandard2.0` with `PrivateAssets="all"` on `Microsoft.CodeAnalysis.*` references.
-  - Avoid requiring C# 14-only features (such as `extension(...)` blocks) in public APIs/examples so programmers on lower `<LangVersion>` settings aren't blocked.
-  - **Zero generator lag:** One build must pick up generated types cleanly.
+  - No manual `<TRepository, TEntity, TResult>` boilerplate at call sites.
+  - No `.Repository` hop on `.Map(...)` chains.
+  - No discarded `this` parameter workaround forced on consumers.
+  - Avoid requiring C# 14-only features in public APIs/examples.
+- **EF Core & Roslyn:**
+  - Minimum baseline: **EF Core `10.0.16` (`net10.0`)**.
+  - Keep `EntityMapper.Generator` on `netstandard2.0` with `PrivateAssets="all"` on `Microsoft.CodeAnalysis.*`.
+  - Local development/testing uses direct analyzer `<ProjectReference>` (`OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all"`).
 
 ---
 
-## 3. What We Need To Do Next (Action Checklist)
+## 3. Diagnostics Reference (`EM0001`–`EM0009`)
 
-### Phase 1: Repository & Package Layout
-- [ ] Add `EntityMapper.Models` (zero dependencies) and `EntityMapper.Extensions` (depends on `EntityMapper.Models`).
-- [ ] Wire `EntityMapper.Core` to `EntityMapper.Extensions` (transitive `Models`) and update `EntityMapper.slnx`.
-- [ ] Remove Clean Architecture assumptions from the core API and refactor/drop legacy scope/proxy files that don't match the new `.Map(...)` contract while keeping readable folders.
-- [ ] Reserve `/examples` (excluded from packing) for after core + generator are verified.
+| ID | Severity | Description |
+| :--- | :--- | :--- |
+| `EM0001` | Warning | Unsupported `Mapper.Create` signature or non-lambda expression argument |
+| `EM0002` | Warning | Ambiguous or unresolved repository entity type |
+| `EM0003` | Info | Repository method is forwarded without projection rewriting |
+| `EM0004` | Error | Concrete repository method must be `virtual`, `abstract`, or `override` for direct mapping |
+| `EM0005` | Error | Sealed concrete repository cannot be subclass-proxied directly |
+| `EM0006` | Warning | `SetTemplate` arguments must be constant strings containing `{repositoryName}` exactly once |
+| `EM0007` | Warning | Duplicate generated repository extension class name (checked separately for interfaces and classes) |
+| `EM0008` | Error | Implementation and interface templates must differ |
+| `EM0009` | Error | Repository template must include a prefix or suffix around `{repositoryName}` |
 
-### Phase 2: Core API & `MapperExpression`
-- [ ] Implement `MapperExpression<TSource, TResult>` with:
-  - Unbound `InMemory(TSource source)` overload.
-  - Bound `InMemory()` overload.
-  - Expression tree kept as the single source of truth (no `.Compile()` inside nested query trees).
-- [ ] Implement `Mapper.Create(...)` overloads for both unbound `(expression)` and bound `(source, expression)` usage.
-- [ ] Resolve `ToUserLoginDTO` / `ToTokenExpiryDTO` field-vs-call naming cleanly under C# rules without requiring discarded `this` parameters.
-- [ ] Enforce `IRepository<TEntity>` inference so callers never write `<TRepository, TEntity, TResult>`.
+---
 
-### Phase 3: Recursive SQL Expansion (EF Core 10.0.16)
-- [ ] Pin `EntityMapper.Core` to EF Core `10.0.16` (`net10.0`).
-- [ ] Audit/replace `ExpandingVisitor`, `ExpressionExpander`, and `ParameterReplacer` with a standalone parameter-mapping visitor.
-- [ ] Implement fixed-point recursive inlining for nested `MapperExpression` calls, `InMemory()` markers, and `static readonly` templates.
-- [ ] Strip bound `source` receivers during expansion and surface explicit diagnostics for untranslatable/unregistered expressions.
+## 4. Phase Status Checklist
 
-### Phase 4: Incremental Source Generator (`EntityMapper.Generator`)
-- [ ] Audit `MappingSourceGenerator.cs`, `TryInspectMapper.cs`, `TryInspectRepository.cs`, `GenerateMappingConfiguration.cs`, and `GenerateServiceRegistrations.cs` against the finalized `.Map(...)` contract.
-- [ ] Narrow incremental triggers and minimize heavy `Collect()` pipelines for single-build speed.
-- [ ] Enable `<EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>` during local development.
-- [ ] Keep `EntityMapper.Generator` on `netstandard2.0` with `PrivateAssets="all"` pinned to the lowest needed Roslyn API version.
-
-### Phase 5: Testing, `/examples`, & Release Hygiene
-- [ ] Wire test projects to `EntityMapper.Generator` using direct analyzer `<ProjectReference>` (`OutputItemType="Analyzer" ReferenceOutputAssembly="false"`).
-- [ ] Add unit tests for `InMemory()` / `InMemory(source)` and generator diagnostics.
-- [ ] Add EF Core 10 SQLite/provider integration tests for flat, nested, and `static readonly` `.Map(...)` projections.
-- [ ] Build `/examples` using `Project.*` namespaces (excluded from `.nupkg` packing).
-- [ ] Smoke-test `.nupkg` packaging (`analyzers/dotnet/cs` and any `buildTransitive/` wiring) only after all project-reference tests pass.
+- [x] **Phase 1: Repository & Package Layout** — `Models`, `Extensions`, `Core`, `Generator`, `package.slnf`, and `/examples` configured.
+- [x] **Phase 2: Core API & `MapperExpression`** — Unbound/bound `Mapper.Create` and `.InMemory(...)` implemented with XML docs.
+- [x] **Phase 3: Recursive SQL Expansion (EF Core 10.0.16)** — Fixed-point expansion, standalone `ParameterReplacer`, validation, and `MaxExpansionIterations` runtime sync complete.
+- [x] **Phase 4: Incremental Source Generator** — Arity suffixes, template validation, diagnostics `EM0001`–`EM0009`, and XML docs on generated proxies/extensions complete.
+- [x] **Phase 5: Testing, `/examples`, & Documentation** — Test suites, SQLite integration tests, sample apps, and `README.md` complete.

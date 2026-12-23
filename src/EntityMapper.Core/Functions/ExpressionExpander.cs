@@ -4,38 +4,63 @@ using System.Linq.Expressions;
 
 namespace EntityMapper.Core.Functions
 {
+    /// <summary>
+    /// Expands <see cref="MapperExpression{TSource, TResult}"/> usages, <c>.InMemory()</c> markers,
+    /// and registered nested mappers into EF Core-translatable expression trees.
+    /// </summary>
     public static class ExpressionExpander
     {
+        /// <summary>
+        /// Maximum number of fixed-point expansion iterations before throwing.
+        /// </summary>
         public const int MaxExpansionIterations = 32;
 
+        internal static int ConfiguredMaxExpansionIterations { get; set; } = MaxExpansionIterations;
+
+        /// <summary>
+        /// Recursively expands a projection lambda to a fixed point and validates that no unexpanded
+        /// mapper nodes or <c>.Compile()</c> calls remain.
+        /// </summary>
         public static Expression<Func<TSource, TResult>> Expand<TSource, TResult>(
             Expression<Func<TSource, TResult>> root,
             IReadOnlyDictionary<string, object?>? outsideParameters = null,
-            IReadOnlyDictionary<string, LambdaExpression>? nestedMappers = null)
+            IReadOnlyDictionary<string, LambdaExpression>? nestedMappers = null,
+            int? maxExpansionIterations = null)
         {
             ArgumentNullException.ThrowIfNull(root);
 
-            Expression body = ExpandToFixedPoint(root.Body, outsideParameters, nestedMappers);
+            int maxIterations = maxExpansionIterations ?? ConfiguredMaxExpansionIterations;
+            Expression body = ExpandToFixedPoint(root.Body, outsideParameters, nestedMappers, maxIterations);
             ValidateExpandedTree(body);
             return Expression.Lambda<Func<TSource, TResult>>(body, root.Parameters);
         }
 
+        /// <summary>
+        /// Recursively expands an untyped <see cref="LambdaExpression"/> to a fixed point and validates it.
+        /// </summary>
         public static LambdaExpression ExpandWithoutType(
             LambdaExpression root,
             IReadOnlyDictionary<string, object?>? outsideParameters = null,
-            IReadOnlyDictionary<string, LambdaExpression>? nestedMappers = null)
+            IReadOnlyDictionary<string, LambdaExpression>? nestedMappers = null,
+            int? maxExpansionIterations = null)
         {
             ArgumentNullException.ThrowIfNull(root);
 
-            Expression body = ExpandToFixedPoint(root.Body, outsideParameters, nestedMappers);
+            int maxIterations = maxExpansionIterations ?? ConfiguredMaxExpansionIterations;
+            Expression body = ExpandToFixedPoint(root.Body, outsideParameters, nestedMappers, maxIterations);
             ValidateExpandedTree(body);
             return Expression.Lambda(body, root.Parameters);
         }
 
+        /// <summary>
+        /// Unwraps a selector returning <see cref="MapperExpression{TSource, TResult}"/> into a direct
+        /// projection lambda rebound to the outer query parameter.
+        /// </summary>
         public static Expression<Func<TSource, TResult>> UnwrapMapperExpression<TSource, TResult>(
             Expression<Func<TSource, MapperExpression<TSource, TResult>>> selector,
             IReadOnlyDictionary<string, object?>? outsideParameters = null,
-            IReadOnlyDictionary<string, LambdaExpression>? nestedMappers = null)
+            IReadOnlyDictionary<string, LambdaExpression>? nestedMappers = null,
+            int? maxExpansionIterations = null)
         {
             ArgumentNullException.ThrowIfNull(selector);
 
@@ -50,25 +75,37 @@ namespace EntityMapper.Core.Functions
                 throw new InvalidOperationException(
                     $"MapperExpression '{key}' must have exactly 1 parameter, but found {lambda.Parameters.Count}.");
 
-            // Prefer the outer selector's parameter so the resulting lambda stays bound to the query root.
-            // Intentionally ignore any captured Source instance on bound MapperExpression instances.
             Expression targetEntity = targetFromBody ?? selector.Parameters[0];
             Expression rebound = ParameterReplacer.Replace(lambda.Body, lambda.Parameters[0], targetEntity);
 
-            Expression body = ExpandToFixedPoint(rebound, outsideParameters, nestedMappers);
+            int maxIterations = maxExpansionIterations ?? ConfiguredMaxExpansionIterations;
+            Expression body = ExpandToFixedPoint(rebound, outsideParameters, nestedMappers, maxIterations);
             ValidateExpandedTree(body);
             return Expression.Lambda<Func<TSource, TResult>>(body, selector.Parameters);
         }
 
+        /// <summary>
+        /// Iteratively expands <paramref name="body"/> with <see cref="ExpandingVisitor"/> until no
+        /// further changes occur or <paramref name="maxIterations"/> is reached.
+        /// </summary>
+        /// <param name="body">The expression body to expand.</param>
+        /// <param name="outsideParameters">Optional map of external parameter names to constant values.</param>
+        /// <param name="nestedMappers">Optional registry of nested mapper lambdas keyed by name.</param>
+        /// <param name="maxIterations">Maximum number of expansion passes allowed before throwing.</param>
+        /// <returns>The expanded expression tree at its fixed point.</returns>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when expansion does not converge within <paramref name="maxIterations"/> iterations.
+        /// </exception>
         private static Expression ExpandToFixedPoint(
             Expression body,
             IReadOnlyDictionary<string, object?>? outsideParameters,
-            IReadOnlyDictionary<string, LambdaExpression>? nestedMappers)
+            IReadOnlyDictionary<string, LambdaExpression>? nestedMappers,
+            int maxIterations)
         {
             ExpandingVisitor visitor = new ExpandingVisitor(outsideParameters, nestedMappers);
             Expression current = body;
 
-            for (int iteration = 0; iteration < MaxExpansionIterations; iteration++)
+            for (int iteration = 0; iteration < maxIterations; iteration++)
             {
                 visitor.ResetChanged();
                 Expression next = visitor.Visit(current);
@@ -80,7 +117,7 @@ namespace EntityMapper.Core.Functions
             }
 
             throw new InvalidOperationException(
-                $"Expression expansion did not converge within {MaxExpansionIterations} iterations. " +
+                $"Expression expansion did not converge within {maxIterations} iterations. " +
                 "Check for recursive or self-referencing MapperExpression definitions.");
         }
 

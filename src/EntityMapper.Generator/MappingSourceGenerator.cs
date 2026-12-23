@@ -12,9 +12,17 @@ using System.Linq;
 
 namespace EntityMapper.Generator
 {
+    /// <summary>
+    /// Incremental Roslyn source generator that discovers repositories, templates, and <c>Mapper.Create</c>
+    /// calls, reports <c>EM0001</c>–<c>EM0009</c> diagnostics, and emits proxy and extension types.
+    /// </summary>
     [Generator]
     public sealed class MappingSourceGenerator : IIncrementalGenerator
     {
+        /// <summary>
+        /// Registers syntax/compilation providers and source-output callbacks for the generator.
+        /// </summary>
+        /// <param name="context">Incremental generator initialization context.</param>
         public void Initialize(IncrementalGeneratorInitializationContext context)
         {
             IncrementalValueProvider<(RepositoryTemplateInfo Template, ImmutableArray<Diagnostic> Diagnostics)> templateProvider =

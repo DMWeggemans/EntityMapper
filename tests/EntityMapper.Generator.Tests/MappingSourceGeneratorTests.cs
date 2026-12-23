@@ -37,9 +37,6 @@ public sealed class MappingSourceGeneratorTests
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Contains(diagnostics, d => d.Id == "EM0003" && d.GetMessage().Contains("SaveChangesAsync"));
 
-        string[] generatedPaths = [.. runResult.GeneratedTrees.Select(t => t.FilePath)];
-        string diagSummary = string.Join(" | ", diagnostics.Select(d => $"{d.Id}: {d.GetMessage()}"));
-
         var proxyTree = Assert.Single(
             runResult.GeneratedTrees,
             t => t.ToString().Contains("public sealed class UserMapProxy<TResult>", StringComparison.Ordinal));
@@ -106,7 +103,7 @@ public sealed class MappingSourceGeneratorTests
         var (runResult, diagnostics, _) = GeneratorTestHelper.RunGenerator(source);
 
         Assert.Contains(diagnostics, d => d.Id == "EM0002");
-        Assert.DoesNotContain(runResult.GeneratedTrees, t => t.FilePath.Contains("ICombinedRepository.MapProxy.g.cs", StringComparison.Ordinal));
+        Assert.DoesNotContain(runResult.GeneratedTrees, t => t.FilePath.Contains("CombinedMapProxy", StringComparison.Ordinal));
     }
 
     [Fact]
