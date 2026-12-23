@@ -37,13 +37,20 @@ public sealed class MappingSourceGeneratorTests
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Contains(diagnostics, d => d.Id == "EM0003" && d.GetMessage().Contains("SaveChangesAsync"));
 
-        var proxyTree = runResult.GeneratedTrees.Single(t => t.FilePath.EndsWith("Sample.Data.IUserRepository.MapProxy.g.cs", StringComparison.Ordinal));
-        var extTree = runResult.GeneratedTrees.Single(t => t.FilePath.EndsWith("Sample.Data.IUserRepository.MapExtensions.g.cs", StringComparison.Ordinal));
+        string[] generatedPaths = [.. runResult.GeneratedTrees.Select(t => t.FilePath)];
+        string diagSummary = string.Join(" | ", diagnostics.Select(d => $"{d.Id}: {d.GetMessage()}"));
+
+        var proxyTree = Assert.Single(
+            runResult.GeneratedTrees,
+            t => t.ToString().Contains("public sealed class UserMapProxy<TResult>", StringComparison.Ordinal));
+        var extTree = Assert.Single(
+            runResult.GeneratedTrees,
+            t => t.ToString().Contains("public static class UserMapExtensions", StringComparison.Ordinal));
 
         string proxyText = proxyTree.ToString();
         string extText = extTree.ToString();
 
-        Assert.Contains("public sealed class UserRepositoryMapProxy<TResult>", proxyText);
+        Assert.Contains("public sealed class UserMapProxy<TResult>", proxyText);
         Assert.Contains("public Task<TResult?> GetByIdAsync(", proxyText);
         Assert.Contains("public Task<List<TResult>> ListAsync(", proxyText);
         Assert.Contains("public IQueryable<TResult> Query()", proxyText);
@@ -51,8 +58,8 @@ public sealed class MappingSourceGeneratorTests
         Assert.Contains("=> _repository.SaveChangesAsync(cancellationToken);", proxyText);
 
         Assert.Contains("namespace EntityMapper.Extensions", extText);
-        Assert.Contains("public static global::Sample.Data.UserRepositoryMapProxy<TResult> Map<TResult>(this global::Sample.Data.IUserRepository repository, Expression<Func<global::Sample.Data.User, TResult>> selector)", extText);
-        Assert.Contains("public static global::Sample.Data.UserRepositoryMapProxy<TResult> Map<TResult>(this global::Sample.Data.IUserRepository repository, Expression<Func<global::Sample.Data.User, MapperExpression<global::Sample.Data.User, TResult>>> selector)", extText);
+        Assert.Contains("public static global::Sample.Data.UserMapProxy<TResult> Map<TResult>(this global::Sample.Data.IUserRepository repository, Expression<Func<global::Sample.Data.User, TResult>> selector)", extText);
+        Assert.Contains("public static global::Sample.Data.UserMapProxy<TResult> Map<TResult>(this global::Sample.Data.IUserRepository repository, Expression<Func<global::Sample.Data.User, MapperExpression<global::Sample.Data.User, TResult>>> selector)", extText);
 
         var compileErrors = outputCompilation.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
         Assert.Empty(compileErrors);
@@ -126,5 +133,68 @@ public sealed class MappingSourceGeneratorTests
         Assert.DoesNotContain(diagnostics, d => d.Id == "EM0001");
         var registryTree = runResult.GeneratedTrees.Single(t => t.FilePath.EndsWith("GeneratedMapperRegistry.g.cs", StringComparison.Ordinal));
         Assert.Contains("DiscoveredMapperCount = 1", registryTree.ToString());
+    }
+
+    [Fact]
+    public void EmitsEM0007_ForDuplicateInterfaceExtensionClass()
+    {
+        const string source = """
+            namespace Sample.A { public sealed class User { } public interface IRepository<T> where T : class { } public interface IUserRepository : IRepository<User> { } }
+            namespace Sample.B { public sealed class User { } public interface IRepository<T> where T : class { } public interface IUserRepository : IRepository<User> { } }
+            """;
+
+        var (_, diagnostics, _) = GeneratorTestHelper.RunGenerator(source);
+
+        Assert.Contains(diagnostics, d => d.Id == "EM0007");
+    }
+
+    [Fact]
+    public void DoesNotEmitEM0007_ForMatchingInterfaceAndClassPair()
+    {
+        const string source = """
+            namespace Sample.Data;
+            public sealed class User { }
+            public interface IRepository<T> where T : class { }
+            public interface IUserRepository : IRepository<User> { }
+            public class UserRepository : IUserRepository { }
+            """;
+
+        var (_, diagnostics, _) = GeneratorTestHelper.RunGenerator(source);
+
+        Assert.DoesNotContain(diagnostics, d => d.Id == "EM0007");
+    }
+
+    [Fact]
+    public void EmitsEM0008_ForIdenticalTemplates()
+    {
+        const string source = """
+            namespace Sample;
+            public sealed class RepositoryOptions { public void SetTemplate(string a, string b) { } }
+            public static class Config
+            {
+                public static void Setup(RepositoryOptions options) => options.SetTemplate("{repositoryName}Repo", "{repositoryName}Repo");
+            }
+            """;
+
+        var (_, diagnostics, _) = GeneratorTestHelper.RunGenerator(source);
+
+        Assert.Contains(diagnostics, d => d.Id == "EM0008");
+    }
+
+    [Fact]
+    public void EmitsEM0009_ForTemplateWithoutPrefixOrSuffix()
+    {
+        const string source = """
+            namespace Sample;
+            public sealed class RepositoryOptions { public void SetTemplate(string a, string b) { } }
+            public static class Config
+            {
+                public static void Setup(RepositoryOptions options) => options.SetTemplate("{repositoryName}", "I{repositoryName}Repository");
+            }
+            """;
+
+        var (_, diagnostics, _) = GeneratorTestHelper.RunGenerator(source);
+
+        Assert.Contains(diagnostics, d => d.Id == "EM0009");
     }
 }

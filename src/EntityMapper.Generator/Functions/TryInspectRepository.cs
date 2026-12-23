@@ -23,10 +23,7 @@ namespace EntityMapper.Generator.Functions
 
             RepositoryTemplateInfo effectiveTemplate = template ?? RepositoryTemplateInfo.Default;
 
-            bool matchesInterfaceTemplate = MatchesTemplate(symbol.Name, effectiveTemplate.InterfacePrefix, effectiveTemplate.InterfaceSuffix);
-            bool matchesGenericTemplate = symbol.IsGenericType && symbol.TypeArguments.Length == 1 && matchesInterfaceTemplate;
-
-            if (!matchesInterfaceTemplate && !matchesGenericTemplate)
+            if (!MatchesTemplate(symbol.Name, effectiveTemplate.InterfacePrefix, effectiveTemplate.InterfaceSuffix))
                 return null;
 
             ImmutableArray<DiagnosticReport>.Builder diagnostics = ImmutableArray.CreateBuilder<DiagnosticReport>();
@@ -88,6 +85,7 @@ namespace EntityMapper.Generator.Functions
             }
 
             string baseName = StripTemplateAffixes(symbol.Name, effectiveTemplate.InterfacePrefix, effectiveTemplate.InterfaceSuffix);
+            string aritySuffix = symbol.Arity > 0 ? $"_{symbol.Arity}" : string.Empty;
             string ns = GetNamespace(symbol);
             string fullyQualifiedInterface = symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
             string fullyQualifiedEntity = entityType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
@@ -99,8 +97,8 @@ namespace EntityMapper.Generator.Functions
                 symbol.Name,
                 fullyQualifiedInterface,
                 fullyQualifiedEntity,
-                $"{baseName}MapProxy",
-                $"{baseName}MapExtensions",
+                $"{baseName}{aritySuffix}MapProxy",
+                $"{baseName}{aritySuffix}MapExtensions",
                 RepositoryKind.Custom,
                 hasExpander,
                 hasMappingScope,

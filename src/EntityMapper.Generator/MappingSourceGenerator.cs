@@ -188,7 +188,7 @@ namespace EntityMapper.Generator
             if (repo.Kind == RepositoryKind.Unknown || string.IsNullOrEmpty(repo.ProxyClassName))
                 return;
 
-            string filePrefix = $"{repo.Namespace}.{repo.InterfaceName}".Replace('<', '_').Replace('>', '_');
+            string filePrefix = $"{repo.Namespace}.{repo.ProxyClassName}".Replace('<', '_').Replace('>', '_');
             source.AddSource($"{filePrefix}.MapProxy.g.cs", GenerateRepositoryMapProxy.Generate(repo));
             source.AddSource($"{filePrefix}.MapExtensions.g.cs", GenerateRepositoryMapExtensions.Generate(repo));
         }
