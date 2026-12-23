@@ -1,4 +1,16 @@
 <Solution>
-  <Project Path="EntityMapper.Core/EntityMapper.Core.csproj" />
-  <Project Path="EntityMapper.Generator/EntityMapper.Generator.csproj" />
+  <Folder Name="/examples/">
+    <Project Path="examples/EntityMapper.APISample/EntityMapper.APISample.csproj" />
+    <Project Path="examples/EntityMapper.MinimalSample/EntityMapper.MinimalSample.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/EntityMapper.Core/EntityMapper.Core.csproj" />
+    <Project Path="src/EntityMapper.Extensions/EntityMapper.Extensions.csproj" />
+    <Project Path="src/EntityMapper.Generator/EntityMapper.Generator.csproj" />
+    <Project Path="src/EntityMapper.Models/EntityMapper.Models.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EntityMapper.Generator.Tests/EntityMapper.Generator.Tests.csproj" />
+    <Project Path="tests/EntityMapper.Tests/EntityMapper.Tests.csproj" />
+  </Folder>
 </Solution>

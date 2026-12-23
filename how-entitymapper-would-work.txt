@@ -1,0 +1,142 @@
+/// Project.Application // references ONLY Project.Domain, installed EntityMapper.Extensions seperately, package includes EntityMapper.Models already
+
+// Services/UserService.cs
+
+using EntityMapper.Extensions // for the .Map
+using Project.Application.Extensions
+
+public class UserService(IUserRepository _userRepository, ITokenService _tokenService, IPasswordHelper _passwordHelper) : IUserService
+{
+	public async Task<Result<AuthTokens>> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)
+	{
+		// Mapped user from EntityMapper in memory
+		User? user = await _userRepository
+			.GetByEmailAsync(request.Email, cancellationToken);
+
+		if (user is null)
+			return Result<AuthTokens>.Failed("INCORRECT_CREDENTIALS");
+
+		// If possible in C#
+		UserLoginDto mappedUser = user.ToUserLoginDTO();
+		// If not possible in C#
+		UserLoginDTO mappedUser = user.ToUserLoginDTO.InMemory();
+
+		// Mapped user from EntityMapper from sql
+		UserLoginDTO? autoMappedUser = await _userRepository
+			.Map(user => user.ToUserLoginDTO())
+			.GetByEmailAsync(request.Email, cancellationToken);
+
+		if (autoMappedUser.Password is null || !_passwordHelper.Validate(autoMappedUser.Password, request.Password))
+			return Result<AuthTokens>.Failed("INCORRECT_CREDENTIALS");
+
+		return Result<AuthTokens>.Success(await _tokenService.GenerateTokensAsync(user, cancellationToken));
+	}
+}
+
+// Services/UserService.cs
+
+// Extensions/UserExtensions.cs
+
+using EntityMapper.Extensions // for the Mapper
+using EntityMapper.Models // for the MapperExpression
+
+public static class UserExtensions
+{
+	public static readonly MapperExpression<User, UserLoginDTO> ToUserLoginDTO = Mapper<User, UserLoginDTO>(user => new UserLoginDTO()
+	{
+		Id = user.Id,
+		UserName = user.UserName,
+		Email = user.Email,
+		Password = user.Password,
+		RefreshTokens = user.RefreshTokens.Select(refreshToken => refreshToken.ToTokenExpiryDTO()).ToList()
+	});
+
+	public static readonly MapperExpression<RefreshToken, TokenExpiryDTO> ToTokenExpiryDTO = Mapper<RefreshToken, TokenExpiryDTO>(refreshToken => new TokenExpiryDTO()
+	{
+		ExpiresOn = refreshToken.ExpiresOn
+	});
+}
+
+// Extensions/UserExtensions.cs
+/// Project.Application
+
+/// Project.Domain // references NOTHING
+// Interfaces/IRepository.cs
+
+public interface IRepository<TEntity>
+{
+	Task<TEntity?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+	Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+}
+
+// Interfaces/IRepository.cs
+// Interfaces/IUserRepository.cs
+
+public interface IUserRepository : IRepository<User>
+{
+	Task<TEntity?> GetByEmailAsync(string email, CancellationToken cancellationToken = default);
+}
+
+// Interfaces/IUserRepository.cs
+/// Project.Domain
+
+/// Project.Infrastructure // references ONLY Project.Domain, installed EntityMapper.Core, package includes EntityMapper.Extensions and EntityMapper.Models already (wouldnt HAVE to be used)
+// Repositories/Repository.cs
+
+using Project.Domain.Interfaces
+
+public class Repository<TEntity>(ApplicationDBContext _context) : IRepository<TEntity>
+{
+	protected readonly DbSet<TEntity> _set = _context.Set<TEntity>();
+
+	public async Task<TEntity?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+		=> await _set.SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+	public async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+		=> await _context.SaveChangesAsync(cancellationToken);
+}
+
+// Repositories/Repository.cs
+// Repositories/UserRepository.cs
+
+using Project.Domain.Interfaces
+
+public class UserRepository(ApplicationDBContext _context) : Repository<User>(_context), IUserRepository
+{
+	public async Task<User?> GetByEmailAsync(string email, CancellationToken cancellationToken = default)
+		=> await _set.SingleOrDefault(x => x.Email == email, cancellationToken);
+}
+
+// Repositories/UserRepository.cs
+// Dependencies.cs
+
+using EntityMapper.Core
+using Project.Infrastructure.Repositories
+
+public static class Dependencies
+{
+	public static IServiceCollection RegisterInfrastructure(this IServiceCollection services, string connectionString)
+	{
+		services.AddDbContext<ApplicationDBContext>(options =>
+		{
+			options.UseNpqsl(connectionString, sqlOptions =>
+				sqlOptions.MigrationsHistoryTable("Migrations"));
+
+			// Option 1
+			options.UseGenericRepository<IRepository, Repository>()
+				.UseMapping();
+
+			// Option 2
+			options.UseGenericRepository<IRepository, Repository>(repositoryOptions =>
+				repositoryOptions.UseMapping());
+		});
+
+		services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
+		services.AddScoped<IUserRepository, UserRepository>();
+
+		return services;
+	}
+}
+
+// Dependencies.cs
+/// Project.Infrastructure

@@ -1,1 +1,0 @@
-`dotnet pack EntityMapper.Core/EntityMapper.Core.csproj -c Release -o ./.local`
