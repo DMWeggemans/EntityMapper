@@ -1,13 +1,13 @@
-using EntityMapper.MinimalSample.Application.Extensions.Mappings;
-using EntityMapper.MinimalSample.Infrastructure.Repositories;
-using EntityMapper.MinimalSample.Infrastructure.Persistence;
-using EntityMapper.MinimalSample.Domain.Interfaces;
-using EntityMapper.MinimalSample.Application.DTOs;
-using EntityMapper.MinimalSample.Domain.Entities;
-using Microsoft.EntityFrameworkCore;
 using EntityMapper.Core.Extensions;
 using EntityMapper.Extensions;
+using EntityMapper.MinimalSample.Application.DTOs;
+using EntityMapper.MinimalSample.Application.Extensions.Mappings;
+using EntityMapper.MinimalSample.Domain.Entities;
+using EntityMapper.MinimalSample.Domain.Interfaces;
+using EntityMapper.MinimalSample.Infrastructure.Persistence;
+using EntityMapper.MinimalSample.Infrastructure.Repositories;
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 
 namespace EntityMapper.MinimalSample
 {
@@ -15,13 +15,16 @@ namespace EntityMapper.MinimalSample
     {
         public static async Task Main(string[] args)
         {
-            using SqliteConnection connection = new SqliteConnection("Data Source=:memory:");
+            using SqliteConnection connection = new("Data Source=:memory:");
             connection.Open();
 
-            DbContextOptions<ApplicationDBContext> options = new DbContextOptionsBuilder<ApplicationDBContext>()
-                .UseSqlite(connection)
-                .UseMapping()
-                .Options;
+            DbContextOptionsBuilder<ApplicationDBContext> optionsBuilder =
+                new DbContextOptionsBuilder<ApplicationDBContext>()
+                    .UseSqlite(connection);
+
+            optionsBuilder.UseMapping();
+
+            DbContextOptions<ApplicationDBContext> options = optionsBuilder.Options;
 
             using ApplicationDBContext context = new ApplicationDBContext(options);
             context.Database.EnsureCreated();
@@ -30,11 +33,13 @@ namespace EntityMapper.MinimalSample
             {
                 UserName = "ada",
                 Email = "ada@example.com",
-                RefreshTokens = [
-                    new RefreshToken()
+                RefreshTokens =
+                [
+                    new RefreshToken
                     {
-                        ExpiresOn = new DateTime(2027, 12, 31)
-                    }]
+                        ExpiresOn = new DateTime(2027, 12, 31, 0, 0, 0, DateTimeKind.Utc)
+                    }
+                ]
             };
             context.Users.Add(seededUser);
             context.SaveChanges();

@@ -7,7 +7,7 @@
 		<EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
 
 		<PackageId>EntityMapper.Core</PackageId>
-		<Version>1.0.0</Version>
+		<Version>10.0.0</Version>
 		<Authors>D.M. Weggemans</Authors>
 	</PropertyGroup>
 

@@ -1,12 +1,22 @@
-using EntityMapper.Core.Models;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using EntityMapper.Core.Models;
 
 namespace EntityMapper.Core.Extensions
 {
     public static class DbContextOptionsBuilderExtensions
     {
-        public static DbContextOptionsBuilder UseMapping(this DbContextOptionsBuilder optionsBuilder)
+        public static RepositoryOptions UseMapping(this DbContextOptionsBuilder optionsBuilder, Action<RepositoryOptions>? configure = null)
+        {
+            ArgumentNullException.ThrowIfNull(optionsBuilder);
+
+            RepositoryOptions options = UseMapping(optionsBuilder).RepositoryOptions;
+            configure?.Invoke(options);
+
+            return options;
+        }
+
+        public static EntityMapperOptionsExtension UseMapping(this DbContextOptionsBuilder optionsBuilder)
         {
             ArgumentNullException.ThrowIfNull(optionsBuilder);
 
@@ -15,16 +25,7 @@ namespace EntityMapper.Core.Extensions
                 ?? new EntityMapperOptionsExtension();
 
             infrastructure.AddOrUpdateExtension(extension);
-            return optionsBuilder;
-        }
-
-        public static DbContextOptionsBuilder<TContext> UseMapping<TContext>(this DbContextOptionsBuilder<TContext> optionsBuilder)
-            where TContext : DbContext
-        {
-            ArgumentNullException.ThrowIfNull(optionsBuilder);
-
-            UseMapping((DbContextOptionsBuilder)optionsBuilder);
-            return optionsBuilder;
+            return extension;
         }
     }
 }

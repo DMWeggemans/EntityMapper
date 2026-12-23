@@ -19,7 +19,7 @@ namespace EntityMapper.Generator.Generations
             builder.AppendLine("    {");
             builder.AppendLine("        public static void Configure(RepositoryOptions options)");
             builder.AppendLine("        {");
-            builder.AppendLine("            options.UseMapping();");
+            builder.AppendLine("            if (options is null) throw new System.ArgumentNullException(nameof(options));");
 
             foreach (RepositoryInfo repo in repositories)
             {

@@ -5,7 +5,9 @@ using EntityMapper.Generator.Models;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 
 namespace EntityMapper.Generator
 {
@@ -14,10 +16,49 @@ namespace EntityMapper.Generator
     {
         public void Initialize(IncrementalGeneratorInitializationContext context)
         {
-            IncrementalValuesProvider<RepositoryInfo> repositories = context.SyntaxProvider.CreateSyntaxProvider(
-                static (node, _) => node is InterfaceDeclarationSyntax { BaseList.Types.Count: > 0 } iface
-                                    && iface.Identifier.Text.EndsWith("Repository", StringComparison.Ordinal),
-                static (ctx, _) => MapperFunctions.TryInspectRepository((InterfaceDeclarationSyntax)ctx.Node, ctx.SemanticModel))
+            IncrementalValueProvider<(RepositoryTemplateInfo Template, ImmutableArray<Diagnostic> Diagnostics)> templateProvider =
+                context.CompilationProvider.Select(static (compilation, _) =>
+                {
+                    List<Diagnostic> diagnostics = new();
+                    RepositoryTemplateInfo template = MapperFunctions.TryInspectTemplate(compilation, diagnostics);
+                    return (template, diagnostics.ToImmutableArray());
+                });
+
+            context.RegisterSourceOutput(templateProvider, static (source, pair) =>
+            {
+                foreach (Diagnostic diagnostic in pair.Diagnostics)
+                    source.ReportDiagnostic(diagnostic);
+            });
+
+            IncrementalValuesProvider<(InterfaceDeclarationSyntax Node, SemanticModel Model)> interfaceCandidates =
+                context.SyntaxProvider.CreateSyntaxProvider(
+                    static (node, _) => node is InterfaceDeclarationSyntax,
+                    static (ctx, _) => ((InterfaceDeclarationSyntax)ctx.Node, ctx.SemanticModel));
+
+            IncrementalValuesProvider<RepositoryInfo> interfaceRepositories = interfaceCandidates
+                .Combine(templateProvider)
+                .Select(static (pair, _) =>
+                {
+                    (InterfaceDeclarationSyntax node, SemanticModel model) = pair.Left;
+                    RepositoryTemplateInfo template = pair.Right.Template;
+                    return MapperFunctions.TryInspectRepository(node, model, template);
+                })
+                .Where(static info => info.HasValue)
+                .Select(static (info, _) => info!.Value);
+
+            IncrementalValuesProvider<(ClassDeclarationSyntax Node, SemanticModel Model)> classCandidates =
+                context.SyntaxProvider.CreateSyntaxProvider(
+                    static (node, _) => node is ClassDeclarationSyntax { BaseList: not null },
+                    static (ctx, _) => ((ClassDeclarationSyntax)ctx.Node, ctx.SemanticModel));
+
+            IncrementalValuesProvider<RepositoryInfo> classRepositories = classCandidates
+                .Combine(templateProvider)
+                .Select(static (pair, _) =>
+                {
+                    (ClassDeclarationSyntax node, SemanticModel model) = pair.Left;
+                    RepositoryTemplateInfo template = pair.Right.Template;
+                    return MapperFunctions.TryInspectConcreteRepository(node, model, template);
+                })
                 .Where(static info => info.HasValue)
                 .Select(static (info, _) => info!.Value);
 
@@ -27,18 +68,59 @@ namespace EntityMapper.Generator
                 .Where(static info => info.HasValue)
                 .Select(static (info, _) => info!.Value);
 
+            // Caller-side EM0004 / EM0005 checks on direct concrete repository .Map(...) calls.
+            IncrementalValuesProvider<ImmutableArray<Diagnostic>> callDiagnostics = context.SyntaxProvider.CreateSyntaxProvider(
+                    static (node, _) => node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.Text: "Map" } },
+                    static (ctx, _) => (InvocationExpressionSyntax)ctx.Node)
+                .Combine(context.CompilationProvider)
+                .Combine(templateProvider)
+                .Select(static (tuple, _) =>
+                {
+                    InvocationExpressionSyntax mapInvocation = tuple.Left.Left;
+                    Compilation compilation = tuple.Left.Right;
+                    RepositoryTemplateInfo template = tuple.Right.Template;
+
+                    SemanticModel model = compilation.GetSemanticModel(mapInvocation.SyntaxTree);
+                    if (mapInvocation.Expression is not MemberAccessExpressionSyntax mapAccess)
+                        return ImmutableArray<Diagnostic>.Empty;
+
+                    if (model.GetTypeInfo(mapAccess.Expression).Type is not INamedTypeSymbol receiverType)
+                        return ImmutableArray<Diagnostic>.Empty;
+
+                    IMethodSymbol? chainedMethod = null;
+                    Location? methodLocation = null;
+
+                    if (mapInvocation.Parent is MemberAccessExpressionSyntax chainedAccess &&
+                        chainedAccess.Parent is InvocationExpressionSyntax chainedInvocation)
+                    {
+                        chainedMethod = model.GetSymbolInfo(chainedInvocation).Symbol as IMethodSymbol;
+                        methodLocation = chainedInvocation.GetLocation();
+                    }
+
+                    List<Diagnostic> diags = new();
+                    MapperFunctions.ValidateDirectConcreteInvocation(
+                        receiverType,
+                        chainedMethod,
+                        mapInvocation.GetLocation(),
+                        methodLocation,
+                        template,
+                        diags);
+
+                    return diags.ToImmutableArray();
+                });
+
+            context.RegisterSourceOutput(callDiagnostics, static (source, diags) =>
+            {
+                foreach (Diagnostic diagnostic in diags)
+                    source.ReportDiagnostic(diagnostic);
+            });
+
             // Emit per-repository proxy, extensions, and diagnostics without Collect().
-            context.RegisterSourceOutput(repositories, static (source, repo) =>
+            context.RegisterSourceOutput(interfaceRepositories, static (source, repo) => EmitRepository(source, repo));
+            context.RegisterSourceOutput(classRepositories, static (source, repo) =>
             {
                 foreach (DiagnosticReport report in repo.Diagnostics)
                     ReportDiagnostic(source, report);
-
-                if (repo.Kind == RepositoryKind.Unknown || string.IsNullOrEmpty(repo.ProxyClassName))
-                    return;
-
-                string filePrefix = $"{repo.Namespace}.{repo.InterfaceName}".Replace('<', '_').Replace('>', '_');
-                source.AddSource($"{filePrefix}.MapProxy.g.cs", GenerateRepositoryMapProxy.Generate(repo));
-                source.AddSource($"{filePrefix}.MapExtensions.g.cs", GenerateRepositoryMapExtensions.Generate(repo));
             });
 
             // Emit per-mapper diagnostics without Collect().
@@ -51,7 +133,7 @@ namespace EntityMapper.Generator
             IncrementalValueProvider<bool> hasRepositoryOptions = context.CompilationProvider
                 .Select(static (compilation, _) => compilation.GetTypeByMetadataName("EntityMapper.Core.Models.RepositoryOptions") is not null);
 
-            context.RegisterSourceOutput(repositories.Collect().Combine(hasRepositoryOptions), static (source, pair) =>
+            context.RegisterSourceOutput(interfaceRepositories.Collect().Combine(hasRepositoryOptions), static (source, pair) =>
             {
                 ImmutableArray<RepositoryInfo> allRepos = pair.Left;
                 bool canEmitRegistry = pair.Right;
@@ -78,6 +160,19 @@ namespace EntityMapper.Generator
                 : Diagnostic.Create(report.Descriptor, report.Location, report.Arg1, report.Arg2);
 
             context.ReportDiagnostic(diagnostic);
+        }
+
+        private static void EmitRepository(SourceProductionContext source, RepositoryInfo repo)
+        {
+            foreach (DiagnosticReport report in repo.Diagnostics)
+                ReportDiagnostic(source, report);
+
+            if (repo.Kind == RepositoryKind.Unknown || string.IsNullOrEmpty(repo.ProxyClassName))
+                return;
+
+            string filePrefix = $"{repo.Namespace}.{repo.InterfaceName}".Replace('<', '_').Replace('>', '_');
+            source.AddSource($"{filePrefix}.MapProxy.g.cs", GenerateRepositoryMapProxy.Generate(repo));
+            source.AddSource($"{filePrefix}.MapExtensions.g.cs", GenerateRepositoryMapExtensions.Generate(repo));
         }
     }
 }

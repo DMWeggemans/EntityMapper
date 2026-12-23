@@ -1,6 +1,6 @@
-using EntityMapper.Extensions;
 using EntityMapper.Core.Extensions;
 using EntityMapper.Core.Functions;
+using EntityMapper.Extensions;
 using EntityMapper.Tests.Data;
 using EntityMapper.Tests.Mappers;
 using EntityMapper.Tests.Models;
@@ -8,6 +8,7 @@ using EntityMapper.Tests.Repositories;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
+using static Microsoft.EntityFrameworkCore.DbLoggerCategory.Database;
 
 namespace EntityMapper.Tests;
 
@@ -21,10 +22,13 @@ public sealed class EfCoreSqliteIntegrationTests : IDisposable
         _connection = new SqliteConnection("Data Source=:memory:");
         _connection.Open();
 
-        DbContextOptions<TestDbContext> options = new DbContextOptionsBuilder<TestDbContext>()
-            .UseSqlite(_connection)
-            .UseMapping()
-            .Options;
+        DbContextOptionsBuilder<TestDbContext> optionsBuilder =
+                new DbContextOptionsBuilder<TestDbContext>()
+                    .UseSqlite(_connection);
+
+        optionsBuilder.UseMapping();
+
+        DbContextOptions<TestDbContext> options = optionsBuilder.Options;
 
         _context = new TestDbContext(options);
         _context.Database.EnsureCreated();
