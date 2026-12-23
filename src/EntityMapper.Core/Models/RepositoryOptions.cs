@@ -13,6 +13,9 @@
             ValidateTemplate(implementationTemplate, nameof(implementationTemplate));
             ValidateTemplate(interfaceTemplate, nameof(interfaceTemplate));
 
+            if (string.Equals(implementationTemplate, interfaceTemplate, StringComparison.Ordinal))
+                throw new ArgumentException("Implementation and interface templates cannot be identical.", nameof(interfaceTemplate));
+
             ImplementationTemplate = implementationTemplate;
             InterfaceTemplate = interfaceTemplate;
             return this;
@@ -23,6 +26,7 @@
             ArgumentException.ThrowIfNullOrWhiteSpace(template, paramName);
 
             int count = 0;
+            int firstIndex = -1;
             int searchIndex = 0;
 
             while (true)
@@ -31,14 +35,20 @@
                 if (foundIndex < 0)
                     break;
 
+                if (count == 0)
+                    firstIndex = foundIndex;
+
                 count++;
                 searchIndex = foundIndex + RepositoryNameToken.Length;
             }
 
-            if (count == 1)
-                return;
-            
-            throw new ArgumentException($"Template '{template}' must contain '{RepositoryNameToken}' exactly once (found {count}).", paramName);
+            if (count != 1)
+                throw new ArgumentException($"Template '{template}' must contain '{RepositoryNameToken}' exactly once (found {count}).", paramName);
+
+            bool hasPrefix = firstIndex > 0;
+            bool hasSuffix = firstIndex + RepositoryNameToken.Length < template.Length;
+            if (!hasPrefix && !hasSuffix)
+                throw new ArgumentException($"Template '{template}' must include a prefix or suffix around '{RepositoryNameToken}'.", paramName);
         }
     }
 }

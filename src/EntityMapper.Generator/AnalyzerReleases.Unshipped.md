@@ -11,3 +11,6 @@ EM0003 | EntityMapper | Info | Repository method is forwarded without projection
 EM0004 | EntityMapper | Error | Concrete repository method must be virtual or abstract for direct mapping
 EM0005 | EntityMapper | Error | Sealed concrete repository cannot be mapped directly
 EM0006 | EntityMapper | Warning | SetTemplate arguments must be constant strings
+EM0007 | EntityMapper | Warning | Duplicate generated repository extension class name
+EM0008 | EntityMapper | Error | Implementation and interface templates must differ
+EM0009 | EntityMapper | Error | Repository template must include a prefix or suffix

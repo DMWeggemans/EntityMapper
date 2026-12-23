@@ -53,5 +53,29 @@ namespace EntityMapper.Generator.Diagnostics
             category: Category,
             defaultSeverity: DiagnosticSeverity.Warning,
             isEnabledByDefault: true);
+
+        public static readonly DiagnosticDescriptor DuplicateRepositoryExtensionClass = new DiagnosticDescriptor(
+            id: "EM0007",
+            title: "Duplicate generated repository extension class name",
+            messageFormat: "Generated extension class 'EntityMapper.Extensions.{0}' is produced by multiple repositories ({1} and {2}); rename or scope one repository to avoid CS0101",
+            category: Category,
+            defaultSeverity: DiagnosticSeverity.Warning,
+            isEnabledByDefault: true);
+
+        public static readonly DiagnosticDescriptor DuplicateRepositoryTemplate = new DiagnosticDescriptor(
+            id: "EM0008",
+            title: "Implementation and interface templates must differ",
+            messageFormat: "SetTemplate cannot use the same template '{0}' for both implementation and interface; provide distinct templates",
+            category: Category,
+            defaultSeverity: DiagnosticSeverity.Error,
+            isEnabledByDefault: true);
+
+        public static readonly DiagnosticDescriptor MissingRepositoryTemplateAffix = new DiagnosticDescriptor(
+            id: "EM0009",
+            title: "Repository template must include a prefix or suffix",
+            messageFormat: "Template '{0}' must include a prefix or suffix in addition to '{{repositoryName}}'",
+            category: Category,
+            defaultSeverity: DiagnosticSeverity.Error,
+            isEnabledByDefault: true);
     }
 }

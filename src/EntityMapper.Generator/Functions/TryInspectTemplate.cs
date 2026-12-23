@@ -42,6 +42,33 @@ namespace EntityMapper.Generator.Functions
                         return RepositoryTemplateInfo.Default;
                     }
 
+                    if (string.Equals(implementationTemplate, interfaceTemplate, System.StringComparison.Ordinal))
+                    {
+                        diagnostics.Add(Diagnostic.Create(
+                            MappingDiagnostics.DuplicateRepositoryTemplate,
+                            invocation.GetLocation(),
+                            implementationTemplate));
+                        return RepositoryTemplateInfo.Default;
+                    }
+
+                    if (!HasPrefixOrSuffix(implementationTemplate))
+                    {
+                        diagnostics.Add(Diagnostic.Create(
+                            MappingDiagnostics.MissingRepositoryTemplateAffix,
+                            invocation.GetLocation(),
+                            implementationTemplate));
+                        return RepositoryTemplateInfo.Default;
+                    }
+
+                    if (!HasPrefixOrSuffix(interfaceTemplate))
+                    {
+                        diagnostics.Add(Diagnostic.Create(
+                            MappingDiagnostics.MissingRepositoryTemplateAffix,
+                            invocation.GetLocation(),
+                            interfaceTemplate));
+                        return RepositoryTemplateInfo.Default;
+                    }
+
                     return RepositoryTemplateInfo.Create(implementationTemplate, interfaceTemplate);
                 }
             }
@@ -71,6 +98,18 @@ namespace EntityMapper.Generator.Functions
             }
 
             return count == 1;
+        }
+
+        private static bool HasPrefixOrSuffix(string template)
+        {
+            const string token = RepositoryTemplateInfo.RepositoryNameToken;
+            int index = template.IndexOf(token, System.StringComparison.Ordinal);
+            if (index < 0)
+                return false;
+
+            bool hasPrefix = index > 0;
+            bool hasSuffix = index + token.Length < template.Length;
+            return hasPrefix || hasSuffix;
         }
     }
 }

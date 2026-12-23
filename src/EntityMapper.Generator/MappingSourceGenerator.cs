@@ -1,3 +1,4 @@
+using EntityMapper.Generator.Diagnostics;
 using EntityMapper.Generator.Enums;
 using EntityMapper.Generator.Functions;
 using EntityMapper.Generator.Generations;
@@ -133,16 +134,33 @@ namespace EntityMapper.Generator
             IncrementalValueProvider<bool> hasRepositoryOptions = context.CompilationProvider
                 .Select(static (compilation, _) => compilation.GetTypeByMetadataName("EntityMapper.Core.Models.RepositoryOptions") is not null);
 
-            context.RegisterSourceOutput(interfaceRepositories.Collect().Combine(hasRepositoryOptions), static (source, pair) =>
-            {
-                ImmutableArray<RepositoryInfo> allRepos = pair.Left;
-                bool canEmitRegistry = pair.Right;
+            context.RegisterSourceOutput(
+                interfaceRepositories.Collect().Combine(hasRepositoryOptions),
+                static (source, pair) =>
+                {
+                    ImmutableArray<RepositoryInfo> ifaceRepos = pair.Left;
+                    bool canEmitRegistry = pair.Right;
 
-                if (!canEmitRegistry || allRepos.IsEmpty)
-                    return;
+                    if (ifaceRepos.IsEmpty)
+                        return;
 
-                source.AddSource("GeneratedRepositoryRegistry.g.cs", GenerateServiceRegistrations.Generate(allRepos));
-            });
+                    ReportDuplicateExtensionClasses(source, ifaceRepos, RepositoryKind.Custom);
+
+                    if (!canEmitRegistry)
+                        return;
+
+                    source.AddSource("GeneratedRepositoryRegistry.g.cs", GenerateServiceRegistrations.Generate(ifaceRepos));
+                });
+
+            context.RegisterSourceOutput(
+                classRepositories.Collect(),
+                static (source, classRepos) =>
+                {
+                    if (classRepos.IsEmpty)
+                        return;
+
+                    ReportDuplicateExtensionClasses(source, classRepos, RepositoryKind.Custom);
+                });
 
             context.RegisterSourceOutput(mappers.Collect(), static (source, allMappers) =>
             {
@@ -173,6 +191,42 @@ namespace EntityMapper.Generator
             string filePrefix = $"{repo.Namespace}.{repo.InterfaceName}".Replace('<', '_').Replace('>', '_');
             source.AddSource($"{filePrefix}.MapProxy.g.cs", GenerateRepositoryMapProxy.Generate(repo));
             source.AddSource($"{filePrefix}.MapExtensions.g.cs", GenerateRepositoryMapExtensions.Generate(repo));
+        }
+
+        private static void ReportDuplicateExtensionClasses(SourceProductionContext source, ImmutableArray<RepositoryInfo> repositories, RepositoryKind expectedKind)
+        {
+            Dictionary<string, RepositoryInfo> seenExtensions = new(StringComparer.Ordinal);
+            HashSet<string> seenRepos = new(StringComparer.Ordinal);
+            HashSet<string> reportedPairs = new(StringComparer.Ordinal);
+
+            foreach (RepositoryInfo repo in repositories)
+            {
+                if (repo.Kind == RepositoryKind.Unknown || repo.Kind != expectedKind || string.IsNullOrEmpty(repo.ExtensionsClassName))
+                    continue;
+
+                string repoKey = $"{repo.Namespace}.{repo.InterfaceName}|{repo.ExtensionsClassName}";
+                if (!seenRepos.Add(repoKey))
+                    continue;
+
+                if (!seenExtensions.TryGetValue(repo.ExtensionsClassName, out RepositoryInfo existing))
+                {
+                    seenExtensions[repo.ExtensionsClassName] = repo;
+                    continue;
+                }
+
+                string first = $"{existing.Namespace}.{existing.InterfaceName}";
+                string second = $"{repo.Namespace}.{repo.InterfaceName}";
+                string pairKey = $"{repo.ExtensionsClassName}|{first}|{second}";
+                if (!reportedPairs.Add(pairKey))
+                    continue;
+
+                source.ReportDiagnostic(Diagnostic.Create(
+                    MappingDiagnostics.DuplicateRepositoryExtensionClass,
+                    Location.None,
+                    repo.ExtensionsClassName,
+                    first,
+                    second));
+            }
         }
     }
 }
