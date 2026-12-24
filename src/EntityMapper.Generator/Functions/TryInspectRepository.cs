@@ -15,12 +15,20 @@ namespace EntityMapper.Generator.Functions
             if (semanticModel.GetDeclaredSymbol(node) is not INamedTypeSymbol symbol || symbol.TypeKind != TypeKind.Interface)
                 return null;
 
+            return TryInspectRepositorySymbol(symbol, semanticModel.Compilation, node.GetLocation(), template);
+        }
+
+        public static RepositoryInfo? TryInspectRepositorySymbol(INamedTypeSymbol symbol, Compilation compilation, Location fallbackLocation, RepositoryTemplateInfo? template = null)
+        {
+            if (symbol.TypeKind != TypeKind.Interface)
+                return null;
+
             RepositoryTemplateInfo effectiveTemplate = template ?? RepositoryTemplateInfo.Default;
             if (!MatchesTemplate(symbol.Name, effectiveTemplate.InterfacePrefix, effectiveTemplate.InterfaceSuffix))
                 return null;
 
             ImmutableArray<DiagnosticReport>.Builder diagnostics = ImmutableArray.CreateBuilder<DiagnosticReport>();
-            ITypeSymbol? entityType = ResolveEntityType(symbol, effectiveTemplate, node.GetLocation(), diagnostics);
+            ITypeSymbol? entityType = ResolveEntityType(symbol, effectiveTemplate, fallbackLocation, diagnostics);
             string namespaceName = GetNamespace(symbol);
 
             if (entityType is null)
@@ -61,7 +69,7 @@ namespace EntityMapper.Generator.Functions
                     if (kind == MappedReturnKind.PassThrough)
                         diagnostics.Add(new DiagnosticReport(
                             MappingDiagnostics.UnmappedRepositoryMethod,
-                            method.Locations.FirstOrDefault() ?? node.GetLocation(),
+                            method.Locations.FirstOrDefault() ?? fallbackLocation,
                             method.Name,
                             symbol.Name,
                             method.ReturnType.ToDisplayString())
@@ -73,9 +81,8 @@ namespace EntityMapper.Generator.Functions
 
             string baseName = StripTemplateAffixes(symbol.Name, effectiveTemplate.InterfacePrefix, effectiveTemplate.InterfaceSuffix);
             string aritySuffix = symbol.Arity > 0 ? $"_{symbol.Arity}" : string.Empty;
-            bool hasExpressionExpander = semanticModel.Compilation.GetTypeByMetadataName("EntityMapper.Models.Expressions.ExpressionExpander") is not null;
-            bool hasMappingScope = semanticModel.Compilation.GetTypeByMetadataName("EntityMapper.Models.Scopes.MappingScope") is not null;
-            //bool hasInternalsVisibleTo = HasInternalsVisibleTo(semanticModel.Compilation, "EntityMapper.Extensions");
+            bool hasExpressionExpander = compilation.GetTypeByMetadataName("EntityMapper.Models.Expressions.ExpressionExpander") is not null;
+            bool hasMappingScope = compilation.GetTypeByMetadataName("EntityMapper.Models.Scopes.MappingScope") is not null;
 
             return new RepositoryInfo(
                 namespaceName,
@@ -108,7 +115,6 @@ namespace EntityMapper.Generator.Functions
                 return null;
 
             string baseName = StripTemplateAffixes(symbol.Name, effectiveTemplate.ImplementationPrefix, effectiveTemplate.ImplementationSuffix);
-            //bool hasInternalsVisibleTo = HasInternalsVisibleTo(semanticModel.Compilation, "EntityMapper.Extensions");
 
             return new RepositoryInfo(
                 GetNamespace(symbol),
@@ -145,21 +151,6 @@ namespace EntityMapper.Generator.Functions
                 return;
 
             diagnostics.Add(Diagnostic.Create(MappingDiagnostics.NonVirtualConcreteRepositoryMethod, methodCallLocation ?? mapCallLocation, invokedMethod.Name, receiverType.Name));
-        }
-
-        private static bool HasInternalsVisibleTo(Compilation compilation, string assemblyName)
-        {
-            foreach (AttributeData attribute in compilation.Assembly.GetAttributes())
-            {
-                if (attribute.AttributeClass?.ToDisplayString() == "System.Runtime.CompilerServices.InternalsVisibleToAttribute" && attribute.ConstructorArguments.Length > 0 && attribute.ConstructorArguments[0].Value is string targetAssembly)
-                {
-                    string shortName = targetAssembly.Split(',')[0].Trim();
-                    if (string.Equals(shortName, assemblyName, StringComparison.Ordinal))
-                        return true;
-                }
-            }
-
-            return false;
         }
 
         private static ITypeSymbol? ResolveEntityType(INamedTypeSymbol symbol, RepositoryTemplateInfo template, Location fallbackLocation, ImmutableArray<DiagnosticReport>.Builder diagnostics)

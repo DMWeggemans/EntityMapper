@@ -139,7 +139,7 @@ var summary = await userRepository
 Use `ExpressionExpander` when projecting directly against a `DbSet<T>` or `IQueryable<T>`:
 
 ```csharp
-using EntityMapper.Core.Functions;
+using EntityMapper.Models.Expressions;
 using Microsoft.EntityFrameworkCore;
 
 var projection = ExpressionExpander.Expand<User, UserLoginDto>(
@@ -158,7 +158,7 @@ UserLoginDto? result = await context.Users
 Use `MapperScope.Enter(...)` when you want to attach a projection to the current async execution flow so downstream code (such as a custom repository method, helper, or query pipeline) can read it without passing the projection through every method parameter:
 
 ```csharp
-using EntityMapper.Core.Models;
+using EntityMapper.Models.Scopes;
 using EntityMapper.Models;
 
 // Caller enters a scope with the projection to apply

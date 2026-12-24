@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore.Infrastructure;
+using EntityMapper.Models.Expressions;
 using Microsoft.EntityFrameworkCore;
 using EntityMapper.Core.Options;
 
@@ -18,6 +19,7 @@ namespace EntityMapper.Core.Extensions
 
             RepositoryOptions options = new RepositoryOptions();
             configure?.Invoke(options);
+            ExpressionExpander.MaxExpansionIterations = options.MaxExpansionIterations;
 
             ((IDbContextOptionsBuilderInfrastructure)optionsBuilder).AddOrUpdateExtension(
                 new EntityMapperOptionsExtension(options));

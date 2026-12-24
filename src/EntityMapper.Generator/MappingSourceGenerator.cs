@@ -102,6 +102,37 @@ namespace EntityMapper.Generator
                     return diagnostics.ToImmutableArray();
                 });
 
+            IncrementalValuesProvider<RepositoryInfo> referencedInterfaceRepositories = context.CompilationProvider
+                .Combine(templateProvider)
+                .SelectMany(static (pair, _) =>
+                {
+                    Compilation compilation = pair.Left;
+                    RepositoryTemplateInfo template = pair.Right.Template;
+                    ImmutableArray<RepositoryInfo>.Builder results = ImmutableArray.CreateBuilder<RepositoryInfo>();
+
+                    foreach (IAssemblySymbol assembly in compilation.SourceModule.ReferencedAssemblySymbols)
+                    {
+                        if (assembly.Name.StartsWith("System", StringComparison.Ordinal)
+                            || assembly.Name.StartsWith("Microsoft", StringComparison.Ordinal)
+                            || assembly.Name.StartsWith("EntityMapper", StringComparison.Ordinal)
+                            || assembly.Name == "netstandard"
+                            || assembly.Name == "mscorlib")
+                            continue;
+
+                        foreach (INamedTypeSymbol type in GetAllTypes(assembly.GlobalNamespace))
+                        {
+                            if (type.TypeKind != TypeKind.Interface || type.DeclaredAccessibility != Accessibility.Public)
+                                continue;
+
+                            RepositoryInfo? info = MapperFunctions.TryInspectRepositorySymbol(type, compilation, Location.None, template);
+                            if (info.HasValue)
+                                results.Add(info.Value);
+                        }
+                    }
+
+                    return results.ToImmutable();
+                });
+
             context.RegisterSourceOutput(callDiagnostics.Combine(isDisabledByMsBuild), static (sourceContext, pair) =>
             {
                 if (pair.Right)
@@ -112,6 +143,12 @@ namespace EntityMapper.Generator
             });
 
             context.RegisterSourceOutput(interfaceRepositories.Combine(isDisabledByMsBuild), static (sourceContext, pair) =>
+            {
+                if (!pair.Right)
+                    EmitRepository(sourceContext, pair.Left);
+            });
+
+            context.RegisterSourceOutput(referencedInterfaceRepositories.Combine(isDisabledByMsBuild), static (sourceContext, pair) =>
             {
                 if (!pair.Right)
                     EmitRepository(sourceContext, pair.Left);
@@ -213,6 +250,18 @@ namespace EntityMapper.Generator
                     continue;
 
                 sourceContext.ReportDiagnostic(Diagnostic.Create(MappingDiagnostics.DuplicateRepositoryExtensionClass, Location.None, repository.ExtensionsClassName, first, second));
+            }
+        }
+
+        private static IEnumerable<INamedTypeSymbol> GetAllTypes(INamespaceSymbol rootNamespace)
+        {
+            foreach (INamedTypeSymbol type in rootNamespace.GetTypeMembers())
+                yield return type;
+
+            foreach (INamespaceSymbol childNamespace in rootNamespace.GetNamespaceMembers())
+            {
+                foreach (INamedTypeSymbol nestedType in GetAllTypes(childNamespace))
+                    yield return nestedType;
             }
         }
     }

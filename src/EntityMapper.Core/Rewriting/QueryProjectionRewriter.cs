@@ -23,9 +23,10 @@ namespace EntityMapper.Core.Rewriting
             .GetMethods(BindingFlags.Public | BindingFlags.Static)
             .Single(method => method.Name == nameof(Queryable.Where) && method.GetParameters().Length == 2 && method.GetParameters()[1].ParameterType.GetGenericArguments()[0].GetGenericArguments().Length == 2);
 
-        public static bool TryRewriteQueryable(Expression queryExpression, Type sourceType, LambdaExpression projection, out Expression rewrittenQuery)
+        public static bool TryRewriteQueryable(Expression queryExpression, Type sourceType, LambdaExpression projection, out Expression rewrittenQuery, int maxExpansionIterations = 32)
         {
             rewrittenQuery = queryExpression;
+            ArgumentOutOfRangeException.ThrowIfLessThan(maxExpansionIterations, 1);
 
             Type expectedQueryableType = typeof(IQueryable<>).MakeGenericType(sourceType);
             if (!expectedQueryableType.IsAssignableFrom(queryExpression.Type))
@@ -37,9 +38,10 @@ namespace EntityMapper.Core.Rewriting
             return true;
         }
 
-        public static bool TryRewriteScalar(Expression queryExpression, Type sourceType, LambdaExpression projection, out Expression rewrittenQuery)
+        public static bool TryRewriteScalar(Expression queryExpression, Type sourceType, LambdaExpression projection, out Expression rewrittenQuery, int maxExpansionIterations = 32)
         {
             rewrittenQuery = queryExpression;
+            ArgumentOutOfRangeException.ThrowIfLessThan(maxExpansionIterations, 1);
             if (queryExpression is not MethodCallExpression callExpression || callExpression.Method.DeclaringType != typeof(Queryable) || !callExpression.Method.IsGenericMethod || !TerminalScalarOperators.Contains(callExpression.Method.Name))
                 return false;
 

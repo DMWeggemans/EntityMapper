@@ -47,7 +47,7 @@ namespace EntityMapper.Core.Query
 
             Type resultType = scopeData.Projection.ReturnType;
 
-            if (QueryProjectionRewriter.TryRewriteScalar(query, scopeData.SourceType, scopeData.Projection, out Expression scalarQuery))
+            if (QueryProjectionRewriter.TryRewriteScalar(query, scopeData.SourceType, scopeData.Projection, out Expression scalarQuery, Options.MaxExpansionIterations))
             {
                 Action<EntityMapperQueryCompiler, Expression, MappingScopeData> invoker = SyncScalarCache.GetOrAdd(
                     resultType,
@@ -59,7 +59,7 @@ namespace EntityMapper.Core.Query
                 return default!;
             }
 
-            if (QueryProjectionRewriter.TryRewriteQueryable(query, scopeData.SourceType, scopeData.Projection, out Expression queryableQuery))
+            if (QueryProjectionRewriter.TryRewriteQueryable(query, scopeData.SourceType, scopeData.Projection, out Expression queryableQuery, Options.MaxExpansionIterations))
             {
                 Action<EntityMapperQueryCompiler, Expression, MappingScopeData> invoker = SyncListCache.GetOrAdd(
                     resultType,
@@ -87,7 +87,7 @@ namespace EntityMapper.Core.Query
             if (returnType.IsGenericType
                 && returnType.GetGenericTypeDefinition() == typeof(IAsyncEnumerable<>)
                 && returnType.GetGenericArguments()[0] == scopeData.SourceType
-                && QueryProjectionRewriter.TryRewriteQueryable(query, scopeData.SourceType, scopeData.Projection, out Expression queryableQuery))
+                && QueryProjectionRewriter.TryRewriteQueryable(query, scopeData.SourceType, scopeData.Projection, out Expression queryableQuery, Options.MaxExpansionIterations))
             {
                 Func<EntityMapperQueryCompiler, Expression, MappingScopeData, CancellationToken, Task> invoker = AsyncListCache.GetOrAdd(
                     resultType,
@@ -107,7 +107,7 @@ namespace EntityMapper.Core.Query
             if (returnType.IsGenericType
                 && returnType.GetGenericTypeDefinition() == typeof(Task<>)
                 && returnType.GetGenericArguments()[0] == scopeData.SourceType
-                && QueryProjectionRewriter.TryRewriteScalar(query, scopeData.SourceType, scopeData.Projection, out Expression scalarQuery))
+                && QueryProjectionRewriter.TryRewriteScalar(query, scopeData.SourceType, scopeData.Projection, out Expression scalarQuery, Options.MaxExpansionIterations))
             {
                 Func<EntityMapperQueryCompiler, Expression, MappingScopeData, CancellationToken, Task> invoker = AsyncScalarCache.GetOrAdd(
                     resultType,
@@ -141,16 +141,16 @@ namespace EntityMapper.Core.Query
         public Expression<Func<QueryContext, TResult>> PrecompileQuery<TResult>(Expression query, bool async)
             => InnerCompiler.PrecompileQuery<TResult>(RewritePrecompiled(query), async);
 
-        private static Expression RewritePrecompiled(Expression query)
+        private Expression RewritePrecompiled(Expression query)
         {
             MappingScopeData? scopeData = MappingScope.Current;
             if (scopeData is null || scopeData.HasCapturedResult)
                 return query;
 
-            if (QueryProjectionRewriter.TryRewriteScalar(query, scopeData.SourceType, scopeData.Projection, out Expression scalarQuery))
+            if (QueryProjectionRewriter.TryRewriteScalar(query, scopeData.SourceType, scopeData.Projection, out Expression scalarQuery, Options.MaxExpansionIterations))
                 return scalarQuery;
 
-            if (QueryProjectionRewriter.TryRewriteQueryable(query, scopeData.SourceType, scopeData.Projection, out Expression queryableQuery))
+            if (QueryProjectionRewriter.TryRewriteQueryable(query, scopeData.SourceType, scopeData.Projection, out Expression queryableQuery, Options.MaxExpansionIterations))
                 return queryableQuery;
 
             return query;
