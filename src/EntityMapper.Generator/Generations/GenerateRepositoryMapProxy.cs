@@ -1,6 +1,5 @@
+﻿using EntityMapper.Generator.Models;
 using EntityMapper.Generator.Enums;
-using EntityMapper.Generator.Models;
-using System;
 using System.Text;
 
 namespace EntityMapper.Generator.Generations
@@ -10,9 +9,9 @@ namespace EntityMapper.Generator.Generations
         public static string Generate(RepositoryInfo info)
         {
             bool isOpenGeneric = IsOpenGenericRepository(info);
-            string typeParams = isOpenGeneric ? "<TEntity, TResult>" : "<TResult>";
-            string constraint = isOpenGeneric ? " where TEntity : class" : string.Empty;
-            string entityParam = isOpenGeneric ? "TEntity" : info.EntityTypeName;
+            string typeParameters = isOpenGeneric ? "<TEntity, TResult>" : "<TResult>";
+            string genericConstraint = isOpenGeneric ? " where TEntity : class" : string.Empty;
+            string entityParameter = isOpenGeneric ? "TEntity" : info.EntityTypeName;
             string typeofEntity = isOpenGeneric ? "typeof(TEntity)" : $"typeof({info.EntityTypeName})";
 
             StringBuilder builder = new StringBuilder();
@@ -23,101 +22,71 @@ namespace EntityMapper.Generator.Generations
             builder.AppendLine("using System.Linq;");
             builder.AppendLine("using System.Linq.Expressions;");
             builder.AppendLine("using System.Threading.Tasks;");
-            if (info.HasExpressionExpander)
-                builder.AppendLine("using EntityMapper.Core.Functions;");
+            builder.AppendLine("using EntityMapper.Models.Expressions;");
             if (info.HasMappingScope)
-                builder.AppendLine("using EntityMapper.Core.Models;");
+                builder.AppendLine("using EntityMapper.Models.Scopes;");
+
             builder.AppendLine();
-            builder.AppendLine($"namespace {info.Namespace}");
+            builder.AppendLine($"namespace {info.NamespaceName};");
+            builder.AppendLine();
+            builder.AppendLine($"internal sealed class {info.ProxyClassName}{typeParameters}{genericConstraint}");
             builder.AppendLine("{");
-            builder.AppendLine("    /// <summary>");
-            builder.AppendLine($"    /// Generated projection proxy for <see cref=\"{info.FullyQualifiedInterfaceName}\"/> that forwards");
-            builder.AppendLine("    /// repository methods with the configured projection applied.");
-            builder.AppendLine("    /// </summary>");
-            if (isOpenGeneric)
-                builder.AppendLine("    /// <typeparam name=\"TEntity\">The repository entity type.</typeparam>");
-            builder.AppendLine("    /// <typeparam name=\"TResult\">The projected result type.</typeparam>");
-            builder.AppendLine($"    public sealed class {info.ProxyClassName}{typeParams}{constraint}");
+            builder.AppendLine($"    private readonly {info.FullyQualifiedInterfaceName} _repository;");
+            builder.AppendLine($"    private readonly Expression<Func<{entityParameter}, TResult>> _projection;");
+            builder.AppendLine();
+            builder.AppendLine($"    public Expression<Func<{entityParameter}, TResult>> Projection => _projection;");
+            builder.AppendLine();
+            builder.AppendLine($"    public {info.ProxyClassName}({info.FullyQualifiedInterfaceName} repository, Expression<Func<{entityParameter}, TResult>> projection)");
             builder.AppendLine("    {");
-            builder.AppendLine($"        private readonly {info.FullyQualifiedInterfaceName} _repository;");
-            builder.AppendLine($"        private readonly Expression<Func<{entityParam}, TResult>> _projection;");
-            builder.AppendLine();
-            builder.AppendLine("        /// <summary>");
-            builder.AppendLine("        /// Gets the expanded projection expression applied by this proxy.");
-            builder.AppendLine("        /// </summary>");
-            builder.AppendLine($"        public Expression<Func<{entityParam}, TResult>> Projection => _projection;");
-            builder.AppendLine();
-            builder.AppendLine("        /// <summary>");
-            builder.AppendLine($"        /// Initializes a new <see cref=\"{info.ProxyClassName}{typeParams}\"/> instance.");
-            builder.AppendLine("        /// </summary>");
-            builder.AppendLine("        /// <param name=\"repository\">The underlying repository instance.</param>");
-            builder.AppendLine("        /// <param name=\"projection\">Projection expression to apply to mapped queries.</param>");
-            builder.AppendLine($"        public {info.ProxyClassName}({info.FullyQualifiedInterfaceName} repository, Expression<Func<{entityParam}, TResult>> projection)");
-            builder.AppendLine("        {");
-            builder.AppendLine("            _repository = repository ?? throw new ArgumentNullException(nameof(repository));");
-            builder.AppendLine("            if (projection is null) throw new ArgumentNullException(nameof(projection));");
-            if (info.HasExpressionExpander)
-                builder.AppendLine("            _projection = ExpressionExpander.Expand(projection);");
-            else
-                builder.AppendLine("            _projection = projection;");
-            builder.AppendLine("        }");
+            builder.AppendLine("        _repository = repository ?? throw new ArgumentNullException(nameof(repository));");
+            builder.AppendLine("        if (projection is null) throw new ArgumentNullException(nameof(projection));");
+            builder.AppendLine(info.HasExpressionExpander ? "        _projection = ExpressionExpander.Expand(projection);" : "        _projection = projection;");
+            builder.AppendLine("    }");
 
             foreach (RepositoryMethodInfo method in info.Methods)
             {
                 builder.AppendLine();
                 string returnType = FormatMappedReturnType(method);
-                builder.AppendLine("        /// <summary>");
-                builder.AppendLine(method.ReturnKind == MappedReturnKind.PassThrough
-                    ? $"        /// Forwards <c>{method.Name}</c> directly to the underlying repository without projection."
-                    : $"        /// Executes <c>{method.Name}</c> with <see cref=\"Projection\"/> applied.");
-                builder.AppendLine("        /// </summary>");
-                builder.AppendLine($"        public {returnType} {method.Name}({method.ParameterList})");
+                builder.AppendLine($"    public {returnType} {method.Name}({method.ParameterList})");
 
                 if (method.ReturnKind == MappedReturnKind.PassThrough)
                 {
-                    builder.AppendLine($"            => _repository.{method.Name}({method.ArgumentList});");
+                    builder.AppendLine($"        => _repository.{method.Name}({method.ArgumentList});");
                 }
                 else if (method.ReturnKind == MappedReturnKind.Queryable)
                 {
-                    builder.AppendLine($"            => Queryable.Select(_repository.{method.Name}({method.ArgumentList}), _projection);");
+                    builder.AppendLine($"        => Queryable.Select(_repository.{method.Name}({method.ArgumentList}), _projection);");
                 }
                 else if (info.HasMappingScope && IsAsyncMappedReturn(method.ReturnKind))
                 {
                     string innerType = FormatAsyncInnerReturnType(method);
-                    builder.AppendLine($"            => MappingScope.ExecuteAsync<{innerType}>(_projection, {typeofEntity}, () => _repository.{method.Name}({method.ArgumentList}));");
+                    builder.AppendLine($"        => MappingScope.ExecuteAsync<{innerType}>(_projection, {typeofEntity}, () => _repository.{method.Name}({method.ArgumentList}));");
                 }
                 else if (info.HasMappingScope)
                 {
-                    builder.AppendLine($"            => MappingScope.Execute<{returnType}>(_projection, {typeofEntity}, () => _repository.{method.Name}({method.ArgumentList}));");
+                    builder.AppendLine($"        => MappingScope.Execute<{returnType}>(_projection, {typeofEntity}, () => _repository.{method.Name}({method.ArgumentList}));");
                 }
                 else
                 {
-                    builder.AppendLine("        {");
-                    builder.AppendLine($"            throw new NotSupportedException(\"Mapped SQL execution for '{info.InterfaceName}.{method.Name}' requires EntityMapper.Core to be referenced.\");");
-                    builder.AppendLine("        }");
+                    builder.AppendLine("    {");
+                    builder.AppendLine($"        throw new NotSupportedException(\"Mapped execution for '{info.InterfaceName}.{method.Name}' requires EntityMapper.Models.Scopes.MappingScope in the compilation.\");");
+                    builder.AppendLine("    }");
                 }
             }
 
-            builder.AppendLine("    }");
             builder.AppendLine("}");
             return builder.ToString();
         }
 
         private static bool IsOpenGenericRepository(RepositoryInfo info)
-            => info.InterfaceName.IndexOf('<') >= 0
-               || (!info.EntityTypeName.Contains(".", StringComparison.Ordinal)
-                   && info.EntityTypeName.StartsWith("T", StringComparison.Ordinal));
+            => info.InterfaceName.IndexOf('<') >= 0 || (!info.EntityTypeName.Contains(".", StringComparison.Ordinal) && info.EntityTypeName.StartsWith("T", StringComparison.Ordinal));
 
         private static bool IsAsyncMappedReturn(MappedReturnKind kind)
-            => kind == MappedReturnKind.TaskOfEntity
-               || kind == MappedReturnKind.TaskOfList
-               || kind == MappedReturnKind.TaskOfReadOnlyList
-               || kind == MappedReturnKind.TaskOfEnumerable;
+            => kind is MappedReturnKind.TaskOfEntity or MappedReturnKind.TaskOfList or MappedReturnKind.TaskOfReadOnlyList or MappedReturnKind.TaskOfEnumerable;
 
         private static string FormatAsyncInnerReturnType(RepositoryMethodInfo method)
         {
             string nullSuffix = method.ReturnIsNullable ? "?" : string.Empty;
-
             return method.ReturnKind switch
             {
                 MappedReturnKind.TaskOfEntity => $"TResult{nullSuffix}",
@@ -131,7 +100,6 @@ namespace EntityMapper.Generator.Generations
         private static string FormatMappedReturnType(RepositoryMethodInfo method)
         {
             string nullSuffix = method.ReturnIsNullable ? "?" : string.Empty;
-
             return method.ReturnKind switch
             {
                 MappedReturnKind.Entity => $"TResult{nullSuffix}",

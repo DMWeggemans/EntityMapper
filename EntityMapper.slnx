@@ -1,16 +1,11 @@
 <Solution>
-  <Folder Name="/examples/">
-    <Project Path="examples/EntityMapper.APISample/EntityMapper.APISample.csproj" />
-    <Project Path="examples/EntityMapper.MinimalSample/EntityMapper.MinimalSample.csproj" />
+  <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
   </Folder>
   <Folder Name="/src/">
-    <Project Path="src/EntityMapper.Core/EntityMapper.Core.csproj" />
-    <Project Path="src/EntityMapper.Extensions/EntityMapper.Extensions.csproj" />
-    <Project Path="src/EntityMapper.Generator/EntityMapper.Generator.csproj" />
-    <Project Path="src/EntityMapper.Models/EntityMapper.Models.csproj" />
-  </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/EntityMapper.Generator.Tests/EntityMapper.Generator.Tests.csproj" />
-    <Project Path="tests/EntityMapper.Tests/EntityMapper.Tests.csproj" />
+    <Project Path="src/EntityMapper.Generator/EntityMapper.Generator.csproj" Id="6b6b18ed-a831-41b1-8bdb-c7281a5dc8fd" />
+    <Project Path="src/EntityMapper.Core/EntityMapper.Core.csproj" Id="e4f83cf7-d985-492d-8bf5-4b8e5e13f8a7" />
+    <Project Path="src/EntityMapper.Extensions/EntityMapper.Extensions.csproj" Id="060ad2ab-f6dc-468d-8230-1282d78769bb" />
+    <Project Path="src/EntityMapper.Models/EntityMapper.Models.csproj" Id="9cb33c0d-762e-4b30-b69b-1ef9ee8ca6de" />
   </Folder>
 </Solution>

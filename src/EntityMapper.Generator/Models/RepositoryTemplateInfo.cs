@@ -1,13 +1,6 @@
 ﻿namespace EntityMapper.Generator.Models
 {
-    public record struct RepositoryTemplateInfo(
-        string ImplementationTemplate,
-        string InterfaceTemplate,
-        string ImplementationPrefix,
-        string ImplementationSuffix,
-        string InterfacePrefix,
-        string InterfaceSuffix
-    )
+    public readonly record struct RepositoryTemplateInfo(string ImplementationTemplate, string InterfaceTemplate, string ImplementationPrefix, string ImplementationSuffix, string InterfacePrefix, string InterfaceSuffix)
     {
         public const string RepositoryNameToken = "{repositoryName}";
         public const string DefaultImplementationTemplate = $"{RepositoryNameToken}Repository";
@@ -19,20 +12,12 @@
         {
             (string implementationPrefix, string implementationSuffix) = SplitTemplate(implementationTemplate);
             (string interfacePrefix, string interfaceSuffix) = SplitTemplate(interfaceTemplate);
-
-            return new RepositoryTemplateInfo(
-                implementationTemplate,
-                interfaceTemplate,
-                implementationPrefix,
-                implementationSuffix,
-                interfacePrefix,
-                interfaceSuffix
-            );
+            return new RepositoryTemplateInfo(implementationTemplate, interfaceTemplate, implementationPrefix, implementationSuffix, interfacePrefix, interfaceSuffix);
         }
 
         private static (string Prefix, string Suffix) SplitTemplate(string template)
         {
-            int tokenIndex = template.IndexOf(RepositoryNameToken, System.StringComparison.Ordinal);
+            int tokenIndex = template.IndexOf(RepositoryNameToken, StringComparison.Ordinal);
             string prefix = template.Substring(0, tokenIndex);
             string suffix = template.Substring(tokenIndex + RepositoryNameToken.Length);
             return (prefix, suffix);

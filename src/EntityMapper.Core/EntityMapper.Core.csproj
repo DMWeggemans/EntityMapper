@@ -1,14 +1,13 @@
-<Project Sdk="Microsoft.NET.Sdk">
-
+﻿<Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
 		<TargetFramework>net10.0</TargetFramework>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
-		<EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
-
+		<NoWarn>$(NoWarn);EF1001;EF9100</NoWarn>
+		<IsPackable>true</IsPackable>
 		<PackageId>EntityMapper.Core</PackageId>
 		<Version>10.0.0</Version>
-		<Authors>D.M. Weggemans</Authors>
+		<Authors>Daan Weggemans</Authors>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -16,9 +15,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<ProjectReference Include="..\EntityMapper.Models\EntityMapper.Models.csproj" />
 		<ProjectReference Include="..\EntityMapper.Extensions\EntityMapper.Extensions.csproj" />
-		<ProjectReference Include="..\EntityMapper.Generator\EntityMapper.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
-		<None Include="..\EntityMapper.Generator\bin\$(Configuration)\netstandard2.0\EntityMapper.Generator.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
 	</ItemGroup>
-
 </Project>

@@ -1,16 +1,15 @@
+﻿using EntityMapper.Models.Interfaces;
 using System.Linq.Expressions;
 
-namespace EntityMapper.Models
+namespace EntityMapper.Models.Models
 {
     /// <summary>
     /// Wraps a projection expression from <typeparamref name="TSource"/> to <typeparamref name="TResult"/>
     /// for both in-memory execution and SQL expression expansion.
     /// </summary>
-    /// <typeparam name="TSource">The source entity or model type.</typeparam>
-    /// <typeparam name="TResult">The projected DTO or result type.</typeparam>
     public sealed class MapperExpression<TSource, TResult> : IMapperExpression
     {
-        private readonly Lazy<Func<TSource, TResult>> _compiled;
+        private readonly Lazy<Func<TSource, TResult>> CompiledDelegate;
 
         /// <summary>
         /// Gets the strongly typed projection expression tree.
@@ -18,55 +17,53 @@ namespace EntityMapper.Models
         public Expression<Func<TSource, TResult>> Expression { get; }
 
         /// <summary>
-        /// Gets a value indicating whether a source entity instance was bound when creating this mapper.
+        /// Gets whether a source entity was bound when creating this mapper.
         /// </summary>
         public bool HasBoundSource { get; }
 
         /// <summary>
-        /// Gets the bound source entity instance, if one was supplied; otherwise <see langword="default"/>.
+        /// Gets the bound source entity if one was provided; otherwise <see langword="default"/>.
         /// </summary>
         public TSource? Source { get; }
 
-        LambdaExpression IMapperExpression.RawExpression => Expression;
+        LambdaExpression IMapperExpression.RawExpression
+            => Expression;
 
-        internal MapperExpression(Expression<Func<TSource, TResult>> expression)
+        public MapperExpression(Expression<Func<TSource, TResult>> expression)
         {
-            Expression = expression ?? throw new ArgumentNullException(nameof(expression));
+            Expression = expression
+                ?? throw new ArgumentNullException(nameof(expression));
+
             HasBoundSource = false;
             Source = default;
-            _compiled = new Lazy<Func<TSource, TResult>>(Expression.Compile);
+            CompiledDelegate = new Lazy<Func<TSource, TResult>>(Expression.Compile);
         }
 
-        internal MapperExpression(TSource source, Expression<Func<TSource, TResult>> expression)
+        public MapperExpression(TSource source, Expression<Func<TSource, TResult>> expression)
         {
-            Expression = expression ?? throw new ArgumentNullException(nameof(expression));
+            Expression = expression
+                ?? throw new ArgumentNullException(nameof(expression));
+
             HasBoundSource = true;
             Source = source;
-            _compiled = new Lazy<Func<TSource, TResult>>(Expression.Compile);
+            CompiledDelegate = new Lazy<Func<TSource, TResult>>(Expression.Compile);
         }
 
         /// <summary>
-        /// Executes the projection in memory using the bound <see cref="Source"/> instance.
+        /// Runs the projection in memory using the bound <see cref="Source"/> object.
         /// </summary>
-        /// <returns>The projected <typeparamref name="TResult"/> value.</returns>
-        /// <exception cref="InvalidOperationException">
-        /// Thrown when <see cref="HasBoundSource"/> is <see langword="false"/>. Call <see cref="InMemory(TSource)"/> instead.
-        /// </exception>
         public TResult InMemory()
         {
             if (!HasBoundSource)
-                throw new InvalidOperationException(
-                    "This MapperExpression is unbound. Call InMemory(source) or create it with Mapper.Create(source, expression).");
+                throw new InvalidOperationException("This MapperExpression is unbound. Call InMemory(source) or create it with Mapper.Create(source, expression).");
 
-            return _compiled.Value(Source!);
+            return CompiledDelegate.Value(Source!);
         }
 
         /// <summary>
-        /// Executes the projection in memory against the supplied <paramref name="source"/> entity.
+        /// Runs the projection in memory against the provided <paramref name="source"/> object.
         /// </summary>
-        /// <param name="source">The source entity instance to project.</param>
-        /// <returns>The projected <typeparamref name="TResult"/> value.</returns>
         public TResult InMemory(TSource source)
-            => _compiled.Value(source);
+            => CompiledDelegate.Value(source);
     }
 }

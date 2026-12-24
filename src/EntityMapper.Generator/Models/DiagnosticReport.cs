@@ -1,12 +1,12 @@
-using Microsoft.CodeAnalysis;
+﻿using Microsoft.CodeAnalysis;
 
 namespace EntityMapper.Generator.Models
 {
-    public record struct DiagnosticReport(
+    public readonly record struct DiagnosticReport(
         DiagnosticDescriptor Descriptor,
         Location Location,
-        string Arg1,
-        string Arg2,
-        string? Arg3 = null
+        string ArgumentOne,
+        string ArgumentTwo,
+        string? ArgumentThree = null
     );
 }

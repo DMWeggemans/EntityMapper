@@ -1,37 +1,31 @@
-using Microsoft.CodeAnalysis.CSharp.Syntax;
+﻿using Microsoft.CodeAnalysis.CSharp.Syntax;
 using EntityMapper.Generator.Diagnostics;
 using Microsoft.CodeAnalysis.CSharp;
 using EntityMapper.Generator.Models;
-using System.Collections.Immutable;
 using EntityMapper.Generator.Enums;
-using System.Collections.Generic;
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
-using System.Linq;
-using System;
 
 namespace EntityMapper.Generator.Functions
 {
     public static partial class MapperFunctions
     {
-        public static RepositoryInfo? TryInspectRepository(InterfaceDeclarationSyntax node, SemanticModel model, RepositoryTemplateInfo? template = null)
+        public static RepositoryInfo? TryInspectRepository(InterfaceDeclarationSyntax node, SemanticModel semanticModel, RepositoryTemplateInfo? template = null)
         {
-            if (model.GetDeclaredSymbol(node) is not INamedTypeSymbol symbol)
-                return null;
-
-            if (symbol.TypeKind != TypeKind.Interface)
+            if (semanticModel.GetDeclaredSymbol(node) is not INamedTypeSymbol symbol || symbol.TypeKind != TypeKind.Interface)
                 return null;
 
             RepositoryTemplateInfo effectiveTemplate = template ?? RepositoryTemplateInfo.Default;
-
             if (!MatchesTemplate(symbol.Name, effectiveTemplate.InterfacePrefix, effectiveTemplate.InterfaceSuffix))
                 return null;
 
             ImmutableArray<DiagnosticReport>.Builder diagnostics = ImmutableArray.CreateBuilder<DiagnosticReport>();
             ITypeSymbol? entityType = ResolveEntityType(symbol, effectiveTemplate, node.GetLocation(), diagnostics);
+            string namespaceName = GetNamespace(symbol);
 
             if (entityType is null)
                 return new RepositoryInfo(
-                    GetNamespace(symbol),
+                    namespaceName,
                     symbol.Name,
                     symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
                     string.Empty,
@@ -40,15 +34,15 @@ namespace EntityMapper.Generator.Functions
                     RepositoryKind.Unknown,
                     false,
                     false,
+                    false,
                     [],
                     diagnostics.ToImmutable()
                 );
 
-            HashSet<string> seenSignatures = new HashSet<string>(StringComparer.Ordinal);
+            HashSet<string> seenSignatures = [with(StringComparer.Ordinal)];
             ImmutableArray<RepositoryMethodInfo>.Builder methods = ImmutableArray.CreateBuilder<RepositoryMethodInfo>();
 
-            IEnumerable<INamedTypeSymbol> hierarchy = new INamedTypeSymbol[] { symbol }.Concat(symbol.AllInterfaces);
-            foreach (INamedTypeSymbol iface in hierarchy)
+            foreach (INamedTypeSymbol iface in new INamedTypeSymbol[] { symbol }.Concat(symbol.AllInterfaces))
             {
                 foreach (IMethodSymbol method in iface.GetMembers().OfType<IMethodSymbol>())
                 {
@@ -61,7 +55,7 @@ namespace EntityMapper.Generator.Functions
                         continue;
 
                     string argumentList = FormatArgumentList(method);
-                    string originalReturn = method.ReturnType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                    string originalReturnType = method.ReturnType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
                     (MappedReturnKind kind, bool isNullable) = ClassifyReturnType(method.ReturnType, entityType);
 
                     if (kind == MappedReturnKind.PassThrough)
@@ -73,46 +67,35 @@ namespace EntityMapper.Generator.Functions
                             method.ReturnType.ToDisplayString())
                         );
 
-                    methods.Add(new RepositoryMethodInfo(
-                        method.Name,
-                        parameterList,
-                        argumentList,
-                        originalReturn,
-                        isNullable,
-                        kind)
-                    );
+                    methods.Add(new RepositoryMethodInfo(method.Name, parameterList, argumentList, originalReturnType, isNullable, kind));
                 }
             }
 
             string baseName = StripTemplateAffixes(symbol.Name, effectiveTemplate.InterfacePrefix, effectiveTemplate.InterfaceSuffix);
             string aritySuffix = symbol.Arity > 0 ? $"_{symbol.Arity}" : string.Empty;
-            string ns = GetNamespace(symbol);
-            string fullyQualifiedInterface = symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            string fullyQualifiedEntity = entityType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            bool hasExpander = model.Compilation.GetTypeByMetadataName("EntityMapper.Core.Functions.ExpressionExpander") is not null;
-            bool hasMappingScope = model.Compilation.GetTypeByMetadataName("EntityMapper.Core.Models.MappingScope") is not null;
+            bool hasExpressionExpander = semanticModel.Compilation.GetTypeByMetadataName("EntityMapper.Models.Expressions.ExpressionExpander") is not null;
+            bool hasMappingScope = semanticModel.Compilation.GetTypeByMetadataName("EntityMapper.Models.Scopes.MappingScope") is not null;
+            //bool hasInternalsVisibleTo = HasInternalsVisibleTo(semanticModel.Compilation, "EntityMapper.Extensions");
 
             return new RepositoryInfo(
-                ns,
+                namespaceName,
                 symbol.Name,
-                fullyQualifiedInterface,
-                fullyQualifiedEntity,
+                symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                entityType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
                 $"{baseName}{aritySuffix}MapProxy",
                 $"{baseName}{aritySuffix}MapExtensions",
                 RepositoryKind.Custom,
-                hasExpander,
+                hasExpressionExpander,
                 hasMappingScope,
+                false,
                 methods.ToImmutable(),
                 diagnostics.ToImmutable()
             );
         }
 
-        public static RepositoryInfo? TryInspectConcreteRepository(ClassDeclarationSyntax node, SemanticModel model, RepositoryTemplateInfo? template = null)
+        public static RepositoryInfo? TryInspectConcreteRepository(ClassDeclarationSyntax node, SemanticModel semanticModel, RepositoryTemplateInfo? template = null)
         {
-            if (model.GetDeclaredSymbol(node) is not INamedTypeSymbol symbol)
-                return null;
-
-            if (symbol.TypeKind != TypeKind.Class || symbol.IsAbstract)
+            if (semanticModel.GetDeclaredSymbol(node) is not INamedTypeSymbol symbol || symbol.TypeKind != TypeKind.Class || symbol.IsAbstract)
                 return null;
 
             RepositoryTemplateInfo effectiveTemplate = template ?? RepositoryTemplateInfo.Default;
@@ -121,55 +104,24 @@ namespace EntityMapper.Generator.Functions
 
             ImmutableArray<DiagnosticReport>.Builder diagnostics = ImmutableArray.CreateBuilder<DiagnosticReport>();
             ITypeSymbol? entityType = ResolveEntityType(symbol, effectiveTemplate, node.GetLocation(), diagnostics);
-
             if (entityType is null)
                 return null;
 
-            HashSet<string> seenSignatures = new HashSet<string>(StringComparer.Ordinal);
-            ImmutableArray<RepositoryMethodInfo>.Builder methods = ImmutableArray.CreateBuilder<RepositoryMethodInfo>();
-
-            foreach (IMethodSymbol method in symbol.GetMembers().OfType<IMethodSymbol>())
-            {
-                if (method.MethodKind != MethodKind.Ordinary || method.DeclaredAccessibility != Accessibility.Public)
-                    continue;
-
-                string parameterList = FormatParameterList(method);
-                string signatureKey = $"{method.Name}({parameterList})";
-                if (!seenSignatures.Add(signatureKey))
-                    continue;
-
-                string argumentList = FormatArgumentList(method);
-                string originalReturn = method.ReturnType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-                (MappedReturnKind kind, bool isNullable) = ClassifyReturnType(method.ReturnType, entityType);
-
-                methods.Add(new RepositoryMethodInfo(
-                    method.Name,
-                    parameterList,
-                    argumentList,
-                    originalReturn,
-                    isNullable,
-                    kind)
-                );
-            }
-
             string baseName = StripTemplateAffixes(symbol.Name, effectiveTemplate.ImplementationPrefix, effectiveTemplate.ImplementationSuffix);
-            string ns = GetNamespace(symbol);
-            string fullyQualifiedType = symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            string fullyQualifiedEntity = entityType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            bool hasExpander = model.Compilation.GetTypeByMetadataName("EntityMapper.Core.Functions.ExpressionExpander") is not null;
-            bool hasMappingScope = model.Compilation.GetTypeByMetadataName("EntityMapper.Core.Models.MappingScope") is not null;
+            //bool hasInternalsVisibleTo = HasInternalsVisibleTo(semanticModel.Compilation, "EntityMapper.Extensions");
 
             return new RepositoryInfo(
-                ns,
+                GetNamespace(symbol),
                 symbol.Name,
-                fullyQualifiedType,
-                fullyQualifiedEntity,
+                symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                entityType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
                 $"{baseName}MapProxy",
                 $"{baseName}MapExtensions",
                 RepositoryKind.Custom,
-                hasExpander,
-                hasMappingScope,
-                methods.ToImmutable(),
+                false,
+                false,
+                false,
+                [],
                 diagnostics.ToImmutable()
             );
         }
@@ -185,24 +137,29 @@ namespace EntityMapper.Generator.Functions
 
             if (receiverType.IsSealed)
             {
-                diagnostics.Add(Diagnostic.Create(
-                    MappingDiagnostics.SealedConcreteRepositoryDirectMap,
-                    mapCallLocation,
-                    receiverType.Name
-                ));
-
+                diagnostics.Add(Diagnostic.Create(MappingDiagnostics.SealedConcreteRepositoryDirectMap, mapCallLocation, receiverType.Name));
                 return;
             }
 
             if (invokedMethod is null || CanProxyMethod(invokedMethod))
                 return;
-            
-            diagnostics.Add(Diagnostic.Create(
-                MappingDiagnostics.NonVirtualConcreteRepositoryMethod,
-                methodCallLocation ?? mapCallLocation,
-                invokedMethod.Name,
-                receiverType.Name
-            ));
+
+            diagnostics.Add(Diagnostic.Create(MappingDiagnostics.NonVirtualConcreteRepositoryMethod, methodCallLocation ?? mapCallLocation, invokedMethod.Name, receiverType.Name));
+        }
+
+        private static bool HasInternalsVisibleTo(Compilation compilation, string assemblyName)
+        {
+            foreach (AttributeData attribute in compilation.Assembly.GetAttributes())
+            {
+                if (attribute.AttributeClass?.ToDisplayString() == "System.Runtime.CompilerServices.InternalsVisibleToAttribute" && attribute.ConstructorArguments.Length > 0 && attribute.ConstructorArguments[0].Value is string targetAssembly)
+                {
+                    string shortName = targetAssembly.Split(',')[0].Trim();
+                    if (string.Equals(shortName, assemblyName, StringComparison.Ordinal))
+                        return true;
+                }
+            }
+
+            return false;
         }
 
         private static ITypeSymbol? ResolveEntityType(INamedTypeSymbol symbol, RepositoryTemplateInfo template, Location fallbackLocation, ImmutableArray<DiagnosticReport>.Builder diagnostics)
@@ -210,34 +167,20 @@ namespace EntityMapper.Generator.Functions
             if (symbol.IsGenericType && symbol.TypeArguments.Length == 1)
                 return symbol.TypeArguments[0];
 
-            List<INamedTypeSymbol> genericBases = [..symbol.AllInterfaces.Where(i =>
-                i.IsGenericType
-                && i.TypeArguments.Length == 1
-                && MatchesTemplate(i.Name, template.InterfacePrefix, template.InterfaceSuffix)
-            )];
-
+            List<INamedTypeSymbol> genericBases = [..symbol.AllInterfaces.Where(i => i.IsGenericType && i.TypeArguments.Length == 1 && MatchesTemplate(i.Name, template.InterfacePrefix, template.InterfaceSuffix))];
             if (genericBases.Count == 0)
                 return null;
 
-            List<ISymbol?> distinctEntities = [..genericBases
-                .Select(i => i.TypeArguments[0])
-                .Distinct(SymbolEqualityComparer.Default)];
-
+            List<ISymbol?> distinctEntities = [..genericBases.Select(i => i.TypeArguments[0]).Distinct(SymbolEqualityComparer.Default)];
             if (distinctEntities.Count == 1 && distinctEntities[0] is ITypeSymbol entityType)
                 return entityType;
 
-            diagnostics.Add(new DiagnosticReport(
-                MappingDiagnostics.AmbiguousRepositoryEntity,
-                fallbackLocation,
-                symbol.ToDisplayString(),
-                $"Found {distinctEntities.Count} distinct entity type arguments across inherited generic repository interfaces."
-            ));
-
+            diagnostics.Add(new DiagnosticReport(MappingDiagnostics.AmbiguousRepositoryEntity, fallbackLocation, symbol.ToDisplayString(), $"Found {distinctEntities.Count} distinct entity type arguments across inherited generic repository interfaces."));
             return null;
         }
 
-        private static bool MatchesTemplate(string name, string prefix, string suffix) =>
-            name.StartsWith(prefix, StringComparison.Ordinal) && name.EndsWith(suffix, StringComparison.Ordinal) && name.Length >= prefix.Length + suffix.Length;
+        private static bool MatchesTemplate(string name, string prefix, string suffix)
+            => name.StartsWith(prefix, StringComparison.Ordinal) && name.EndsWith(suffix, StringComparison.Ordinal) && name.Length >= prefix.Length + suffix.Length;
 
         private static string StripTemplateAffixes(string name, string prefix, string suffix)
         {
@@ -251,13 +194,11 @@ namespace EntityMapper.Generator.Functions
             return result.Length > 0 ? result : name;
         }
 
-        private static bool CanProxyMethod(IMethodSymbol method) =>
-            method.IsVirtual || method.IsAbstract || method.IsOverride;
+        private static bool CanProxyMethod(IMethodSymbol method)
+            => method.IsVirtual || method.IsAbstract || method.IsOverride;
 
-        private static string GetNamespace(INamedTypeSymbol symbol) =>
-            symbol.ContainingNamespace.IsGlobalNamespace
-                ? "EntityMapper.Generated"
-                : symbol.ContainingNamespace.ToDisplayString();
+        private static string GetNamespace(INamedTypeSymbol symbol)
+            => symbol.ContainingNamespace.IsGlobalNamespace ? "EntityMapper.Generated" : symbol.ContainingNamespace.ToDisplayString();
 
         private static (MappedReturnKind Kind, bool IsNullable) ClassifyReturnType(ITypeSymbol returnType, ITypeSymbol entityType)
         {
@@ -304,32 +245,26 @@ namespace EntityMapper.Generator.Functions
         }
 
         private static bool IsEntityMatch(ITypeSymbol candidate, ITypeSymbol entityType)
-            => SymbolEqualityComparer.Default.Equals(
-                candidate.WithNullableAnnotation(NullableAnnotation.NotAnnotated),
-                entityType.WithNullableAnnotation(NullableAnnotation.NotAnnotated)
-            );
+            => SymbolEqualityComparer.Default.Equals(candidate.WithNullableAnnotation(NullableAnnotation.NotAnnotated), entityType.WithNullableAnnotation(NullableAnnotation.NotAnnotated));
 
         private static string FormatParameterList(IMethodSymbol method)
-        {
-            return string.Join(", ", method.Parameters.Select(p =>
+            => string.Join(", ", method.Parameters.Select(parameter =>
             {
-                string type = p.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-                string defaultSuffix = string.Empty;
-
-                if (p.HasExplicitDefaultValue)
-                    defaultSuffix = p.ExplicitDefaultValue switch
+                string typeName = parameter.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                string defaultSuffix = parameter.HasExplicitDefaultValue
+                    ? parameter.ExplicitDefaultValue switch
                     {
                         null => " = default",
                         string text => $" = {SymbolDisplay.FormatLiteral(text, true)}",
                         bool isTrue => isTrue ? " = true" : " = false",
                         object value => $" = {value}"
-                    };
+                    }
+                    : string.Empty;
 
-                return $"{type} {p.Name}{defaultSuffix}";
+                return $"{typeName} {parameter.Name}{defaultSuffix}";
             }));
-        }
 
         private static string FormatArgumentList(IMethodSymbol method)
-            => string.Join(", ", method.Parameters.Select(p => p.Name));
+            => string.Join(", ", method.Parameters.Select(parameter => parameter.Name));
     }
 }
