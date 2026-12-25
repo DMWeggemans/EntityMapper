@@ -22,7 +22,35 @@ namespace EntityMapper.Core.Extensions
             ArgumentNullException.ThrowIfNull(services);
 
             services.AddSingleton(Options);
-            services.AddScoped<IQueryCompiler, EntityMapperQueryCompiler>();
+
+            ServiceDescriptor? existing = services.FirstOrDefault(d => d.ServiceType == typeof(IQueryCompiler));
+            if (existing is null)
+            {
+                services.AddScoped<IQueryCompiler, EntityMapperQueryCompiler>();
+                return;
+            }
+
+            services.Remove(existing);
+
+            services.Add(ServiceDescriptor.Scoped<IQueryCompiler>(sp =>
+            {
+                IQueryCompiler inner = CreateInnerCompiler(sp, existing);
+                return new EntityMapperQueryCompiler(inner);
+            }));
+        }
+
+        private static IQueryCompiler CreateInnerCompiler(IServiceProvider sp, ServiceDescriptor existing)
+        {
+            if (existing.ImplementationInstance is IQueryCompiler instance)
+                return instance;
+
+            if (existing.ImplementationFactory is not null)
+                return (IQueryCompiler)existing.ImplementationFactory(sp);
+
+            if (existing.ImplementationType is not null)
+                return (IQueryCompiler)ActivatorUtilities.CreateInstance(sp, existing.ImplementationType);
+
+            throw new InvalidOperationException("Could not resolve original IQueryCompiler descriptor.");
         }
 
         public void Validate(IDbContextOptions options)

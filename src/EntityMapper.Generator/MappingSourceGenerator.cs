@@ -103,35 +103,91 @@ namespace EntityMapper.Generator
                 });
 
             IncrementalValuesProvider<RepositoryInfo> referencedInterfaceRepositories = context.CompilationProvider
-                .Combine(templateProvider)
-                .SelectMany(static (pair, _) =>
+    .Combine(templateProvider)
+    .SelectMany(static (pair, _) =>
+    {
+        Compilation compilation = pair.Left;
+        RepositoryTemplateInfo template = pair.Right.Template;
+
+        ImmutableArray<RepositoryInfo>.Builder results = ImmutableArray.CreateBuilder<RepositoryInfo>();
+        HashSet<IAssemblySymbol> seenAssemblies = new(SymbolEqualityComparer.Default);
+        HashSet<string> seenInterfaces = new(StringComparer.Ordinal);
+        List<string> trace = [];
+
+        foreach (MetadataReference reference in compilation.References)
+        {
+            if (compilation.GetAssemblyOrModuleSymbol(reference) is not IAssemblySymbol assembly)
+                continue;
+
+            if (!seenAssemblies.Add(assembly) || SymbolEqualityComparer.Default.Equals(assembly, compilation.Assembly))
+                continue;
+
+            if (assembly.Name.StartsWith("System", StringComparison.Ordinal)
+    || assembly.Name.StartsWith("Microsoft", StringComparison.Ordinal)
+    || assembly.Name.StartsWith("EntityMapper.", StringComparison.Ordinal)
+    || assembly.Name == "EntityMapper"
+    || assembly.Name is "netstandard" or "mscorlib" or "WindowsBase")
+                continue;
+
+            trace.Add($"asm={assembly.Name}");
+
+            foreach (INamedTypeSymbol type in GetAllTypes(assembly.GlobalNamespace))
+            {
+                if (type.TypeKind != TypeKind.Interface || type.DeclaredAccessibility != Accessibility.Public)
+                    continue;
+
+                bool openGen = type.IsGenericType && type.TypeArguments.Any(static t => t.TypeKind == TypeKind.TypeParameter);
+                if (openGen)
                 {
-                    Compilation compilation = pair.Left;
-                    RepositoryTemplateInfo template = pair.Right.Template;
-                    ImmutableArray<RepositoryInfo>.Builder results = ImmutableArray.CreateBuilder<RepositoryInfo>();
+                    trace.Add($"skip-open:{type.Name}");
+                    continue;
+                }
 
-                    foreach (IAssemblySymbol assembly in compilation.SourceModule.ReferencedAssemblySymbols)
-                    {
-                        if (assembly.Name.StartsWith("System", StringComparison.Ordinal)
-                            || assembly.Name.StartsWith("Microsoft", StringComparison.Ordinal)
-                            || assembly.Name.StartsWith("EntityMapper", StringComparison.Ordinal)
-                            || assembly.Name == "netstandard"
-                            || assembly.Name == "mscorlib")
-                            continue;
+                try
+                {
+                    RepositoryInfo? info = MapperFunctions.TryInspectRepositorySymbol(type, compilation, Location.None, template);
+                    trace.Add($"inspect:{type.Name}=>{info?.Kind}:{info?.ProxyClassName}");
 
-                        foreach (INamedTypeSymbol type in GetAllTypes(assembly.GlobalNamespace))
-                        {
-                            if (type.TypeKind != TypeKind.Interface || type.DeclaredAccessibility != Accessibility.Public)
-                                continue;
+                    if (!info.HasValue || info.Value.Kind == RepositoryKind.Unknown)
+                        continue;
 
-                            RepositoryInfo? info = MapperFunctions.TryInspectRepositorySymbol(type, compilation, Location.None, template);
-                            if (info.HasValue)
-                                results.Add(info.Value);
-                        }
-                    }
+                    if (!seenInterfaces.Add(info.Value.FullyQualifiedInterfaceName))
+                        continue;
 
-                    return results.ToImmutable();
-                });
+                    results.Add(info.Value);
+                }
+                catch (Exception ex)
+                {
+                    trace.Add($"ERR:{type.Name}:{ex.GetType().Name}:{ex.Message}");
+                }
+            }
+        }
+
+        if (results.Count == 0)
+        {
+            results.Add(new RepositoryInfo(
+                "EntityMapper.Debug",
+                "__Trace",
+                "__Trace",
+                string.Join(" | ", trace),
+                "__Trace",
+                "__Trace",
+                RepositoryKind.Custom,
+                false,
+                false,
+                false,
+                [],
+                []));
+        }
+
+        return results.ToImmutable();
+    });
+
+            context.RegisterSourceOutput(referencedInterfaceRepositories.Combine(isDisabledByMsBuild), static (sourceContext, pair) =>
+            {
+                if (!pair.Right)
+                    EmitRepository(sourceContext, pair.Left);
+            });
 
             context.RegisterSourceOutput(callDiagnostics.Combine(isDisabledByMsBuild), static (sourceContext, pair) =>
             {
@@ -143,12 +199,6 @@ namespace EntityMapper.Generator
             });
 
             context.RegisterSourceOutput(interfaceRepositories.Combine(isDisabledByMsBuild), static (sourceContext, pair) =>
-            {
-                if (!pair.Right)
-                    EmitRepository(sourceContext, pair.Left);
-            });
-
-            context.RegisterSourceOutput(referencedInterfaceRepositories.Combine(isDisabledByMsBuild), static (sourceContext, pair) =>
             {
                 if (!pair.Right)
                     EmitRepository(sourceContext, pair.Left);
@@ -211,6 +261,12 @@ namespace EntityMapper.Generator
 
         private static void EmitRepository(SourceProductionContext sourceContext, RepositoryInfo repository)
         {
+            if (repository.InterfaceName == "__Trace")
+            {
+                sourceContext.AddSource("RefRepoTrace.g.cs", "// " + repository.EntityTypeName);
+                return;
+            }
+
             foreach (DiagnosticReport report in repository.Diagnostics)
                 ReportDiagnostic(sourceContext, report);
 

@@ -20,6 +20,7 @@ namespace EntityMapper.Generator.Generations
             builder.AppendLine("using System.Linq.Expressions;");
             builder.AppendLine("using EntityMapper.Models;");
             builder.AppendLine("using EntityMapper.Models.Expressions;");
+            builder.AppendLine("using EntityMapper.Models.Models;");
             builder.AppendLine();
             builder.AppendLine("namespace EntityMapper.Extensions;");
             builder.AppendLine();

@@ -18,7 +18,7 @@
 		<None Include="..\EntityMapper.Generator\bin\$(Configuration)\netstandard2.0\EntityMapper.Generator.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
 	</ItemGroup>
 
-	<Target Name="BuildGeneratorForPack" BeforeTargets="GenerateNuspec">
-		<MSBuild Projects="..\EntityMapper.Generator\EntityMapper.Generator.csproj" Properties="Configuration=$(Configuration);TargetFramework=netstandard2.0" />
+	<Target Name="BuildGeneratorForPack" BeforeTargets="_GetPackageFiles;GenerateNuspec">
+		<MSBuild Projects="..\EntityMapper.Generator\EntityMapper.Generator.csproj" Targets="Rebuild" Properties="Configuration=$(Configuration);TargetFramework=netstandard2.0" />
 	</Target>
 </Project>
