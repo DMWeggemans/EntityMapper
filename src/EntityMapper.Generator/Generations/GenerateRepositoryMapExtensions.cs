@@ -40,6 +40,12 @@ namespace EntityMapper.Generator.Generations
         }
 
         private static bool IsOpenGenericRepository(RepositoryInfo info)
-            => info.InterfaceName.IndexOf('<') >= 0 || (!info.EntityTypeName.Contains(".", StringComparison.Ordinal) && info.EntityTypeName.StartsWith("T", StringComparison.Ordinal));
+            => info.InterfaceName.IndexOf('<') >= 0
+               || info.EntityTypeName is "TEntity"
+               || (!info.EntityTypeName.Contains(".", StringComparison.Ordinal)
+                   && !info.EntityTypeName.Contains("::", StringComparison.Ordinal)
+                   && info.EntityTypeName.Length > 1
+                   && char.IsUpper(info.EntityTypeName[0])
+                   && char.IsUpper(info.EntityTypeName[1]));
     }
 }

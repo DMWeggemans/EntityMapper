@@ -62,7 +62,7 @@ namespace EntityMapper.Core.Query
                         ExecuteSyncScalarHelperMethod.MakeGenericMethod(t)));
 
                 invoker(this, scalarQuery, scopeData);
-                return default!;
+                return scopeData.CapturedResult is TResult typedResult ? typedResult : default!;
             }
 
             if (QueryProjectionRewriter.TryRewriteQueryable(query, scopeData.SourceType, scopeData.Projection, out Expression queryableQuery, Options.MaxExpansionIterations))
@@ -74,7 +74,7 @@ namespace EntityMapper.Core.Query
                         ExecuteSyncListHelperMethod.MakeGenericMethod(t)));
 
                 invoker(this, queryableQuery, scopeData);
-                return default!;
+                return scopeData.CapturedResult is TResult typedResult ? typedResult : default!;
             }
 
             return InnerCompiler.Execute<TResult>(query);
