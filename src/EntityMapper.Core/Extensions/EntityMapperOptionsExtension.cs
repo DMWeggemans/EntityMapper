@@ -13,9 +13,11 @@ namespace EntityMapper.Core.Extensions
     {
         private DbContextOptionsExtensionInfo? _info;
 
-        public RepositoryOptions Options { get; } = options ?? throw new ArgumentNullException(nameof(options));
+        public RepositoryOptions Options { get; } = options
+            ?? throw new ArgumentNullException(nameof(options));
 
-        public DbContextOptionsExtensionInfo Info => _info ??= new ExtensionInfo(this);
+        public DbContextOptionsExtensionInfo Info => _info
+            ??= new ExtensionInfo(this);
 
         public void ApplyServices(IServiceCollection services)
         {
@@ -35,7 +37,8 @@ namespace EntityMapper.Core.Extensions
             services.Add(ServiceDescriptor.Scoped<IQueryCompiler>(sp =>
             {
                 IQueryCompiler inner = CreateInnerCompiler(sp, existing);
-                return new EntityMapperQueryCompiler(inner);
+                RepositoryOptions resolvedOptions = sp.GetService<RepositoryOptions>() ?? Options;
+                return new EntityMapperQueryCompiler(inner, resolvedOptions);
             }));
         }
 
@@ -73,7 +76,10 @@ namespace EntityMapper.Core.Extensions
                 => HashCode.Combine(TypedExtension.Options.MaxExpansionIterations, TypedExtension.Options.ImplementationTemplate, TypedExtension.Options.InterfaceTemplate);
 
             public override bool ShouldUseSameServiceProvider(DbContextOptionsExtensionInfo other)
-                => other is ExtensionInfo otherInfo && TypedExtension.Options.MaxExpansionIterations == otherInfo.TypedExtension.Options.MaxExpansionIterations && string.Equals(TypedExtension.Options.ImplementationTemplate, otherInfo.TypedExtension.Options.ImplementationTemplate, StringComparison.Ordinal) && string.Equals(TypedExtension.Options.InterfaceTemplate, otherInfo.TypedExtension.Options.InterfaceTemplate, StringComparison.Ordinal);
+                => other is ExtensionInfo otherInfo
+                   && TypedExtension.Options.MaxExpansionIterations == otherInfo.TypedExtension.Options.MaxExpansionIterations
+                   && string.Equals(TypedExtension.Options.ImplementationTemplate, otherInfo.TypedExtension.Options.ImplementationTemplate, StringComparison.Ordinal)
+                   && string.Equals(TypedExtension.Options.InterfaceTemplate, otherInfo.TypedExtension.Options.InterfaceTemplate, StringComparison.Ordinal);
 
             public override void PopulateDebugInfo(IDictionary<string, string> debugInfo)
             {

@@ -19,9 +19,8 @@ namespace EntityMapper.Core.Extensions
 
             RepositoryOptions options = new RepositoryOptions();
             configure?.Invoke(options);
-            ExpressionExpander.MaxExpansionIterations = options.MaxExpansionIterations;
 
-            ((IDbContextOptionsBuilderInfrastructure)optionsBuilder).AddOrUpdateExtension(
+            ((IDbContextOptionsBuilderInfrastructure) optionsBuilder).AddOrUpdateExtension(
                 new EntityMapperOptionsExtension(options));
 
             return optionsBuilder;
@@ -33,7 +32,7 @@ namespace EntityMapper.Core.Extensions
         public static DbContextOptionsBuilder<TContext> UseMapping<TContext>(this DbContextOptionsBuilder<TContext> optionsBuilder, Action<RepositoryOptions>? configure = null) where TContext : DbContext
         {
             ArgumentNullException.ThrowIfNull(optionsBuilder);
-            UseMapping((DbContextOptionsBuilder)optionsBuilder, configure);
+            UseMapping((DbContextOptionsBuilder) optionsBuilder, configure);
             return optionsBuilder;
         }
     }

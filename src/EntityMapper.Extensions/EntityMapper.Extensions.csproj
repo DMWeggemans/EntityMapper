@@ -7,6 +7,7 @@
 		<PackageId>EntityMapper.Extensions</PackageId>
 		<Version>10.0.0</Version>
 		<Authors>Daan Weggemans</Authors>
+		<GeneratorOutputDll>..\EntityMapper.Generator\bin\$(Configuration)\netstandard2.0\EntityMapper.Generator.dll</GeneratorOutputDll>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -15,10 +16,10 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<None Include="..\EntityMapper.Generator\bin\$(Configuration)\netstandard2.0\EntityMapper.Generator.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+		<None Include="$(GeneratorOutputDll)" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" Condition="Exists('$(GeneratorOutputDll)')" />
 	</ItemGroup>
 
-	<Target Name="BuildGeneratorForPack" BeforeTargets="_GetPackageFiles;GenerateNuspec">
-		<MSBuild Projects="..\EntityMapper.Generator\EntityMapper.Generator.csproj" Targets="Rebuild" Properties="Configuration=$(Configuration);TargetFramework=netstandard2.0" />
+	<Target Name="BuildGeneratorForPack" BeforeTargets="_GetPackageFiles;GenerateNuspec" Condition="'$(DesignTimeBuild)' != 'true'">
+		<MSBuild Projects="..\EntityMapper.Generator\EntityMapper.Generator.csproj" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=netstandard2.0" BuildInParallel="false" />
 	</Target>
 </Project>

@@ -77,6 +77,9 @@ namespace EntityMapper.Models.Scopes
                 Restore(previousScope);
             }
 
+            if (!scopeData.HasCapturedResult && scopeData.PendingCaptureAsync is not null)
+                await scopeData.PendingCaptureAsync(CancellationToken.None).ConfigureAwait(false);
+
             if (!scopeData.HasCapturedResult)
                 throw new InvalidOperationException($"No EF Core query targeting '{sourceType.Name}' was intercepted during the mapped repository call. Ensure DbContextOptionsBuilder.UseMapping() is configured.");
 

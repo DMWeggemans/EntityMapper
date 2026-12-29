@@ -193,6 +193,9 @@ namespace EntityMapper.Generator.Functions
 
         private static (MappedReturnKind Kind, bool IsNullable) ClassifyReturnType(ITypeSymbol returnType, ITypeSymbol entityType)
         {
+            if (returnType.TypeKind == TypeKind.Error)
+                return (MappedReturnKind.PassThrough, false);
+
             if (IsEntityMatch(returnType, entityType))
                 return (MappedReturnKind.Entity, returnType.NullableAnnotation == NullableAnnotation.Annotated);
 
@@ -200,6 +203,9 @@ namespace EntityMapper.Generator.Functions
                 return (MappedReturnKind.PassThrough, false);
 
             ITypeSymbol inner = named.TypeArguments[0];
+            if (inner.TypeKind == TypeKind.Error)
+                return (MappedReturnKind.PassThrough, false);
+
             string constructedFrom = named.ConstructedFrom.ToDisplayString();
 
             if (constructedFrom == "System.Threading.Tasks.Task<TResult>")

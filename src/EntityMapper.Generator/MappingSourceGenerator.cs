@@ -112,7 +112,6 @@ namespace EntityMapper.Generator
         ImmutableArray<RepositoryInfo>.Builder results = ImmutableArray.CreateBuilder<RepositoryInfo>();
         HashSet<IAssemblySymbol> seenAssemblies = new(SymbolEqualityComparer.Default);
         HashSet<string> seenInterfaces = new(StringComparer.Ordinal);
-        List<string> trace = [];
 
         foreach (MetadataReference reference in compilation.References)
         {
@@ -129,8 +128,6 @@ namespace EntityMapper.Generator
     || assembly.Name is "netstandard" or "mscorlib" or "WindowsBase")
                 continue;
 
-            trace.Add($"asm={assembly.Name}");
-
             foreach (INamedTypeSymbol type in GetAllTypes(assembly.GlobalNamespace))
             {
                 if (type.TypeKind != TypeKind.Interface || type.DeclaredAccessibility != Accessibility.Public)
@@ -138,46 +135,17 @@ namespace EntityMapper.Generator
 
                 bool openGen = type.IsGenericType && type.TypeArguments.Any(static t => t.TypeKind == TypeKind.TypeParameter);
                 if (openGen)
-                {
-                    trace.Add($"skip-open:{type.Name}");
                     continue;
-                }
 
-                try
-                {
-                    RepositoryInfo? info = MapperFunctions.TryInspectRepositorySymbol(type, compilation, Location.None, template);
-                    trace.Add($"inspect:{type.Name}=>{info?.Kind}:{info?.ProxyClassName}");
+                RepositoryInfo? info = MapperFunctions.TryInspectRepositorySymbol(type, compilation, Location.None, template);
+                if (!info.HasValue || info.Value.Kind == RepositoryKind.Unknown)
+                    continue;
 
-                    if (!info.HasValue || info.Value.Kind == RepositoryKind.Unknown)
-                        continue;
+                if (!seenInterfaces.Add(info.Value.FullyQualifiedInterfaceName))
+                    continue;
 
-                    if (!seenInterfaces.Add(info.Value.FullyQualifiedInterfaceName))
-                        continue;
-
-                    results.Add(info.Value);
-                }
-                catch (Exception ex)
-                {
-                    trace.Add($"ERR:{type.Name}:{ex.GetType().Name}:{ex.Message}");
-                }
+                results.Add(info.Value);
             }
-        }
-
-        if (results.Count == 0)
-        {
-            results.Add(new RepositoryInfo(
-                "EntityMapper.Debug",
-                "__Trace",
-                "__Trace",
-                string.Join(" | ", trace),
-                "__Trace",
-                "__Trace",
-                RepositoryKind.Custom,
-                false,
-                false,
-                false,
-                [],
-                []));
         }
 
         return results.ToImmutable();
@@ -261,12 +229,6 @@ namespace EntityMapper.Generator
 
         private static void EmitRepository(SourceProductionContext sourceContext, RepositoryInfo repository)
         {
-            if (repository.InterfaceName == "__Trace")
-            {
-                sourceContext.AddSource("RefRepoTrace.g.cs", "// " + repository.EntityTypeName);
-                return;
-            }
-
             foreach (DiagnosticReport report in repository.Diagnostics)
                 ReportDiagnostic(sourceContext, report);
 

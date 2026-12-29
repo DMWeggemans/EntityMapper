@@ -14,14 +14,17 @@ namespace EntityMapper.Core.Query
     /// </summary>
     internal sealed class EntityMapperQueryCompiler(IQueryCompiler innerCompiler, RepositoryOptions? options = null) : IQueryCompiler
     {
-        private readonly IQueryCompiler InnerCompiler = innerCompiler ?? throw new ArgumentNullException(nameof(innerCompiler));
-        private readonly RepositoryOptions Options = options ?? new RepositoryOptions();
+        private readonly IQueryCompiler InnerCompiler = innerCompiler
+            ?? throw new ArgumentNullException(nameof(innerCompiler));
+        private readonly RepositoryOptions Options = options
+            ?? new RepositoryOptions();
 
         private static readonly ConcurrentDictionary<Type, Action<EntityMapperQueryCompiler, Expression, MappingScopeData>> SyncScalarCache = new ConcurrentDictionary<Type, Action<EntityMapperQueryCompiler, Expression, MappingScopeData>>();
         private static readonly ConcurrentDictionary<Type, Action<EntityMapperQueryCompiler, Expression, MappingScopeData>> SyncListCache = new ConcurrentDictionary<Type, Action<EntityMapperQueryCompiler, Expression, MappingScopeData>>();
         private static readonly ConcurrentDictionary<Type, Func<EntityMapperQueryCompiler, Expression, MappingScopeData, CancellationToken, Task>> AsyncScalarCache = new ConcurrentDictionary<Type, Func<EntityMapperQueryCompiler, Expression, MappingScopeData, CancellationToken, Task>>();
         private static readonly ConcurrentDictionary<Type, Func<EntityMapperQueryCompiler, Expression, MappingScopeData, CancellationToken, Task>> AsyncListCache = new ConcurrentDictionary<Type, Func<EntityMapperQueryCompiler, Expression, MappingScopeData, CancellationToken, Task>>();
-        private static readonly ConcurrentDictionary<Type, Func<Task, object?>> CompletedTaskFactoryCache = new();
+        private static readonly ConcurrentDictionary<Type, Func<Task, object?>> CompletedTaskFactoryCache = new ConcurrentDictionary<Type, Func<Task, object?>>();
+        private static readonly ConcurrentDictionary<Type, Func<MappingScopeData, object>> DeferredEnumerableFactoryCache = new ConcurrentDictionary<Type, Func<MappingScopeData, object>>();
 
         private static readonly MethodInfo ExecuteSyncScalarHelperMethod = typeof(EntityMapperQueryCompiler)
             .GetMethod(nameof(ExecuteSyncScalarHelper), BindingFlags.NonPublic | BindingFlags.Instance)!;
@@ -37,6 +40,9 @@ namespace EntityMapper.Core.Query
 
         private static readonly MethodInfo CreateCompletedTaskMethod = typeof(EntityMapperQueryCompiler)
             .GetMethod(nameof(CreateCompletedTask), BindingFlags.NonPublic | BindingFlags.Static)!;
+
+        private static readonly MethodInfo CreateDeferredEnumerableMethod = typeof(EntityMapperQueryCompiler)
+            .GetMethod(nameof(CreateDeferredEnumerable), BindingFlags.NonPublic | BindingFlags.Static)!;
 
         /// <inheritdoc />
         public TResult Execute<TResult>(Expression query)
@@ -95,13 +101,15 @@ namespace EntityMapper.Core.Query
                         typeof(Func<EntityMapperQueryCompiler, Expression, MappingScopeData, CancellationToken, Task>),
                         ExecuteAsyncListHelperMethod.MakeGenericMethod(t)));
 
-                // Note: EF Core's synchronous ExecuteAsync<TResult> signature requires returning IAsyncEnumerable<TSource>
-                // immediately, so capturing the projected stream into scopeData still blocks here until a non-blocking hook exists.
-                invoker(this, queryableQuery, scopeData, cancellationToken).GetAwaiter().GetResult();
+                scopeData.PendingCaptureAsync = ct => invoker(this, queryableQuery, scopeData, ct);
 
-                Type emptyEnumerableType = typeof(EmptyAsyncEnumerable<>).MakeGenericType(scopeData.SourceType);
-                object emptyInstance = emptyEnumerableType.GetField(nameof(EmptyAsyncEnumerable<>.Instance), BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
-                return (TResult)emptyInstance;
+                Func<MappingScopeData, object> factory = DeferredEnumerableFactoryCache.GetOrAdd(
+                    scopeData.SourceType,
+                    static sourceType => (Func<MappingScopeData, object>)Delegate.CreateDelegate(
+                        typeof(Func<MappingScopeData, object>),
+                        CreateDeferredEnumerableMethod.MakeGenericMethod(sourceType)));
+
+                return (TResult)factory(scopeData);
             }
 
             if (returnType.IsGenericType
@@ -220,6 +228,9 @@ namespace EntityMapper.Core.Query
                 MappingScope.Restore(previousScope);
             }
         }
+
+        private static DeferredAsyncEnumerable<TSource> CreateDeferredEnumerable<TSource>(MappingScopeData scopeData)
+            => new DeferredAsyncEnumerable<TSource>(scopeData);
 
         private static Task<TSource?> CreateCompletedTask<TSource>(Task projectedTask)
             => WaitThenDefault<TSource>(projectedTask);

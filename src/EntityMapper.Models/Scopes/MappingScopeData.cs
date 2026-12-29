@@ -15,7 +15,7 @@ namespace EntityMapper.Models.Scopes
 
         /// <summary>
         /// Gets the target projected result type.
-        /// </summary>
+        /// </summary>  
         public Type ResultType { get; } = resultType
                 ?? throw new ArgumentNullException(nameof(resultType));
 
@@ -34,5 +34,10 @@ namespace EntityMapper.Models.Scopes
         /// Gets or sets the result captured by the EF Core query hook.
         /// </summary>
         public object? CapturedResult { get; set; }
+
+        /// <summary>
+        /// Optional deferred async capture hook invoked when a consumer materializes a placeholder result.
+        /// </summary>
+        public Func<CancellationToken, Task>? PendingCaptureAsync { get; set; }
     }
 }

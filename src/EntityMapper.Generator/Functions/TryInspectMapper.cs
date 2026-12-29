@@ -40,10 +40,21 @@ namespace EntityMapper.Generator.Functions
                     new DiagnosticReport(MappingDiagnostics.UnsupportedMapperCreate, node.GetLocation(), node.ToString(), "Return type could not be resolved to MapperExpression<TSource, TResult>.")
                 );
 
-            ExpressionSyntax expressionArgument = node.ArgumentList.Arguments[isBound ? 1 : 0].Expression;
-            string sourceTypeName = namedReturnType.TypeArguments[0].ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            string resultTypeName = namedReturnType.TypeArguments[1].ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+            ITypeSymbol sourceType = namedReturnType.TypeArguments[0];
+            ITypeSymbol resultType = namedReturnType.TypeArguments[1];
+            string sourceTypeName = sourceType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+            string resultTypeName = resultType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
 
+            if (sourceType.TypeKind == TypeKind.Error || resultType.TypeKind == TypeKind.Error)
+                return new MapperInfo(
+                    namespaceName,
+                    sourceTypeName,
+                    resultTypeName,
+                    isBound,
+                    new DiagnosticReport(MappingDiagnostics.UnsupportedMapperCreate, node.GetLocation(), node.ToString(), "Mapper.Create contains unresolved source or result types.")
+                );
+
+            ExpressionSyntax expressionArgument = node.ArgumentList.Arguments[isBound ? 1 : 0].Expression;
             if (expressionArgument is not LambdaExpressionSyntax)
                 return new MapperInfo(
                     namespaceName,
