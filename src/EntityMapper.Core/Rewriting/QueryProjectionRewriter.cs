@@ -78,19 +78,6 @@ namespace EntityMapper.Core.Rewriting
         }
 
         private static LambdaExpression ExpandProjection(LambdaExpression projection, int maxExpansionIterations)
-        {
-            if (projection.Parameters.Count != 1)
-                return ExpressionExpander.ExpandWithoutType(projection, maxExpansionIterations: maxExpansionIterations);
-
-            Type sourceType = projection.Parameters[0].Type;
-            Type resultType = projection.ReturnType;
-            Type delegateType = typeof(Func<,>).MakeGenericType(sourceType, resultType);
-            Type lambdaType = typeof(Expression<>).MakeGenericType(delegateType);
-
-            if (!lambdaType.IsInstanceOfType(projection))
-                return ExpressionExpander.ExpandWithoutType(projection, maxExpansionIterations: maxExpansionIterations);
-
-            return ExpressionExpander.ExpandWithoutType(projection, maxExpansionIterations: maxExpansionIterations);
-        }
+            => ExpressionExpander.ExpandWithoutType(projection, maxExpansionIterations: maxExpansionIterations);
     }
 }
