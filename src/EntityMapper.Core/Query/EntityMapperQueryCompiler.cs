@@ -123,6 +123,7 @@ namespace EntityMapper.Core.Query
                         typeof(Func<EntityMapperQueryCompiler, Expression, MappingScopeData, CancellationToken, Task>),
                         ExecuteAsyncScalarHelperMethod.MakeGenericMethod(t)));
 
+                scopeData.CancellationToken = cancellationToken;
                 Task projectedTask = invoker(this, scalarQuery, scopeData, cancellationToken);
 
                 Func<Task, object?> factory = CompletedTaskFactoryCache.GetOrAdd(

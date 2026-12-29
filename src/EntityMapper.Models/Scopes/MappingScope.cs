@@ -54,7 +54,7 @@ namespace EntityMapper.Models.Scopes
             if (!scopeData.HasCapturedResult)
                 throw new InvalidOperationException($"No EF Core query targeting '{sourceType.Name}' was intercepted during the mapped repository call. Ensure DbContextOptionsBuilder.UseMapping() is configured.");
 
-            return (TResult) scopeData.CapturedResult!;
+            return CastCapturedResult<TResult>(scopeData);
         }
 
         /// <summary>
@@ -78,12 +78,25 @@ namespace EntityMapper.Models.Scopes
             }
 
             if (!scopeData.HasCapturedResult && scopeData.PendingCaptureAsync is not null)
-                await scopeData.PendingCaptureAsync(CancellationToken.None).ConfigureAwait(false);
+                await scopeData.PendingCaptureAsync(scopeData.CancellationToken).ConfigureAwait(false);
 
             if (!scopeData.HasCapturedResult)
                 throw new InvalidOperationException($"No EF Core query targeting '{sourceType.Name}' was intercepted during the mapped repository call. Ensure DbContextOptionsBuilder.UseMapping() is configured.");
 
-            return (TResult) scopeData.CapturedResult!;
+            return CastCapturedResult<TResult>(scopeData);
+        }
+
+        private static TResult CastCapturedResult<TResult>(MappingScopeData scopeData)
+        {
+            object? captured = scopeData.CapturedResult;
+            if (captured is null or DBNull)
+                return default!;
+
+            if (captured is TResult typed)
+                return typed;
+
+            throw new InvalidOperationException(
+                $"Captured query result of type '{captured.GetType().FullName}' is not compatible with expected result type '{typeof(TResult).FullName}'.");
         }
     }
 }

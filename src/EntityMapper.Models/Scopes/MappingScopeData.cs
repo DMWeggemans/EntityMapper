@@ -39,5 +39,10 @@ namespace EntityMapper.Models.Scopes
         /// Optional deferred async capture hook invoked when a consumer materializes a placeholder result.
         /// </summary>
         public Func<CancellationToken, Task>? PendingCaptureAsync { get; set; }
+
+        /// <summary>
+        /// Gets or sets the cancellation token associated with the active scope, if any.
+        /// </summary>
+        public CancellationToken CancellationToken { get; set; }
     }
 }
