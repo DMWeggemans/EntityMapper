@@ -1,4 +1,5 @@
-﻿using System.Linq.Expressions;
+﻿using EntityMapper.Models.Expressions;
+using System.Linq.Expressions;
 using System.Reflection;
 
 namespace EntityMapper.Core.Rewriting
@@ -32,9 +33,10 @@ namespace EntityMapper.Core.Rewriting
             if (!expectedQueryableType.IsAssignableFrom(queryExpression.Type))
                 return false;
 
-            Type resultType = projection.ReturnType;
+            LambdaExpression expandedProjection = ExpandProjection(projection, maxExpansionIterations);
+            Type resultType = expandedProjection.ReturnType;
             MethodInfo selectMethod = QueryableSelectMethod.MakeGenericMethod(sourceType, resultType);
-            rewrittenQuery = Expression.Call(null, selectMethod, queryExpression, Expression.Quote(projection));
+            rewrittenQuery = Expression.Call(null, selectMethod, queryExpression, Expression.Quote(expandedProjection));
             return true;
         }
 
@@ -49,7 +51,8 @@ namespace EntityMapper.Core.Rewriting
             if (genericArguments.Length != 1 || genericArguments[0] != sourceType)
                 return false;
 
-            Type resultType = projection.ReturnType;
+            LambdaExpression expandedProjection = ExpandProjection(projection, maxExpansionIterations);
+            Type resultType = expandedProjection.ReturnType;
             Expression sourceExpression = callExpression.Arguments[0];
 
             if (callExpression.Arguments.Count == 2)
@@ -63,7 +66,7 @@ namespace EntityMapper.Core.Rewriting
             }
 
             MethodInfo selectMethod = QueryableSelectMethod.MakeGenericMethod(sourceType, resultType);
-            Expression projectedSource = Expression.Call(null, selectMethod, sourceExpression, Expression.Quote(projection));
+            Expression projectedSource = Expression.Call(null, selectMethod, sourceExpression, Expression.Quote(expandedProjection));
 
             MethodInfo terminalMethod = typeof(Queryable)
                 .GetMethods(BindingFlags.Public | BindingFlags.Static)
@@ -72,6 +75,22 @@ namespace EntityMapper.Core.Rewriting
 
             rewrittenQuery = Expression.Call(null, terminalMethod, projectedSource);
             return true;
+        }
+
+        private static LambdaExpression ExpandProjection(LambdaExpression projection, int maxExpansionIterations)
+        {
+            if (projection.Parameters.Count != 1)
+                return ExpressionExpander.ExpandWithoutType(projection, maxExpansionIterations: maxExpansionIterations);
+
+            Type sourceType = projection.Parameters[0].Type;
+            Type resultType = projection.ReturnType;
+            Type delegateType = typeof(Func<,>).MakeGenericType(sourceType, resultType);
+            Type lambdaType = typeof(Expression<>).MakeGenericType(delegateType);
+
+            if (!lambdaType.IsInstanceOfType(projection))
+                return ExpressionExpander.ExpandWithoutType(projection, maxExpansionIterations: maxExpansionIterations);
+
+            return ExpressionExpander.ExpandWithoutType(projection, maxExpansionIterations: maxExpansionIterations);
         }
     }
 }

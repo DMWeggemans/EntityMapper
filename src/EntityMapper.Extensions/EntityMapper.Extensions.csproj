@@ -19,7 +19,7 @@
 		<None Include="$(GeneratorOutputDll)" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" Condition="Exists('$(GeneratorOutputDll)')" />
 	</ItemGroup>
 
-	<Target Name="BuildGeneratorForPack" BeforeTargets="_GetPackageFiles;GenerateNuspec" Condition="'$(DesignTimeBuild)' != 'true'">
+	<Target Name="BuildGeneratorForPack" BeforeTargets="_GetPackageFiles;GenerateNuspec" Condition="'$(DesignTimeBuild)' != 'true' and '$(NoBuild)' != 'true'">
 		<MSBuild Projects="..\EntityMapper.Generator\EntityMapper.Generator.csproj" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=netstandard2.0" BuildInParallel="false" />
 	</Target>
 </Project>

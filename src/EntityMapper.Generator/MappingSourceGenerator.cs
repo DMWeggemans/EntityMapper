@@ -42,7 +42,7 @@ namespace EntityMapper.Generator
 
             IncrementalValuesProvider<(InterfaceDeclarationSyntax Node, SemanticModel Model)> interfaceCandidates = context.SyntaxProvider.CreateSyntaxProvider(
                 static (node, _) => node is InterfaceDeclarationSyntax,
-                static (syntaxContext, _) => ((InterfaceDeclarationSyntax) syntaxContext.Node, syntaxContext.SemanticModel)
+                static (syntaxContext, _) => ((InterfaceDeclarationSyntax)syntaxContext.Node, syntaxContext.SemanticModel)
             );
 
             IncrementalValuesProvider<RepositoryInfo> interfaceRepositories = interfaceCandidates
@@ -53,7 +53,7 @@ namespace EntityMapper.Generator
 
             IncrementalValuesProvider<(ClassDeclarationSyntax Node, SemanticModel Model)> classCandidates = context.SyntaxProvider.CreateSyntaxProvider(
                 static (node, _) => node is ClassDeclarationSyntax { BaseList: not null },
-                static (syntaxContext, _) => ((ClassDeclarationSyntax) syntaxContext.Node, syntaxContext.SemanticModel)
+                static (syntaxContext, _) => ((ClassDeclarationSyntax)syntaxContext.Node, syntaxContext.SemanticModel)
             );
 
             IncrementalValuesProvider<RepositoryInfo> classRepositories = classCandidates
@@ -71,7 +71,7 @@ namespace EntityMapper.Generator
 
             IncrementalValuesProvider<ImmutableArray<Diagnostic>> callDiagnostics = context.SyntaxProvider.CreateSyntaxProvider(
                     static (node, _) => node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.Text: "Map" } },
-                    static (syntaxContext, _) => (InvocationExpressionSyntax) syntaxContext.Node
+                    static (syntaxContext, _) => (InvocationExpressionSyntax)syntaxContext.Node
             )
                 .Combine(context.CompilationProvider)
                 .Combine(templateProvider)
@@ -103,58 +103,84 @@ namespace EntityMapper.Generator
                 });
 
             IncrementalValuesProvider<RepositoryInfo> referencedInterfaceRepositories = context.CompilationProvider
-    .Combine(templateProvider)
-    .SelectMany(static (pair, _) =>
-    {
-        Compilation compilation = pair.Left;
-        RepositoryTemplateInfo template = pair.Right.Template;
+                .Combine(templateProvider)
+                .SelectMany(static (pair, _) =>
+                {
+                    Compilation compilation = pair.Left;
+                    RepositoryTemplateInfo template = pair.Right.Template;
 
-        ImmutableArray<RepositoryInfo>.Builder results = ImmutableArray.CreateBuilder<RepositoryInfo>();
-        HashSet<IAssemblySymbol> seenAssemblies = new(SymbolEqualityComparer.Default);
-        HashSet<string> seenInterfaces = new(StringComparer.Ordinal);
+                    ImmutableArray<RepositoryInfo>.Builder results = ImmutableArray.CreateBuilder<RepositoryInfo>();
+                    HashSet<IAssemblySymbol> seenAssemblies = [with(SymbolEqualityComparer.Default)];
+                    HashSet<string> seenInterfaces = [with(StringComparer.Ordinal)];
 
-        foreach (MetadataReference reference in compilation.References)
-        {
-            if (compilation.GetAssemblyOrModuleSymbol(reference) is not IAssemblySymbol assembly)
-                continue;
+                    foreach (MetadataReference reference in compilation.References)
+                    {
+                        if (compilation.GetAssemblyOrModuleSymbol(reference) is not IAssemblySymbol assembly)
+                            continue;
 
-            if (!seenAssemblies.Add(assembly) || SymbolEqualityComparer.Default.Equals(assembly, compilation.Assembly))
-                continue;
+                        if (!seenAssemblies.Add(assembly) || SymbolEqualityComparer.Default.Equals(assembly, compilation.Assembly))
+                            continue;
 
-            if (assembly.Name.StartsWith("System", StringComparison.Ordinal)
-    || assembly.Name.StartsWith("Microsoft", StringComparison.Ordinal)
-    || assembly.Name.StartsWith("EntityMapper.", StringComparison.Ordinal)
-    || assembly.Name == "EntityMapper"
-    || assembly.Name is "netstandard" or "mscorlib" or "WindowsBase")
-                continue;
+                        if (assembly.Name.StartsWith("System", StringComparison.Ordinal)
+                            || assembly.Name.StartsWith("Microsoft", StringComparison.Ordinal)
+                            || assembly.Name.StartsWith("EntityMapper.", StringComparison.Ordinal)
+                            || assembly.Name == "EntityMapper"
+                            || assembly.Name is "netstandard" or "mscorlib" or "WindowsBase")
+                            continue;
 
-            foreach (INamedTypeSymbol type in GetAllTypes(assembly.GlobalNamespace))
+                        foreach (INamedTypeSymbol type in GetAllTypes(assembly.GlobalNamespace))
+                        {
+                            if (type.TypeKind != TypeKind.Interface || type.DeclaredAccessibility != Accessibility.Public)
+                                continue;
+
+                            bool openGen = type.IsGenericType && type.TypeArguments.Any(static t => t.TypeKind == TypeKind.TypeParameter);
+                            if (openGen)
+                                continue;
+
+                            RepositoryInfo? info = MapperFunctions.TryInspectRepositorySymbol(type, compilation, Location.None, template);
+                            if (!info.HasValue || info.Value.Kind == RepositoryKind.Unknown)
+                                continue;
+
+                            if (!seenInterfaces.Add(info.Value.FullyQualifiedInterfaceName))
+                                continue;
+
+                            results.Add(info.Value);
+                        }
+                    }
+
+                    return results.ToImmutable();
+                });
+
+            IncrementalValueProvider<ImmutableArray<RepositoryInfo>> allInterfaceRepositories = interfaceRepositories
+                .Collect()
+                .Combine(referencedInterfaceRepositories.Collect())
+                .Select(static (pair, _) =>
+                {
+                    ImmutableArray<RepositoryInfo>.Builder merged = ImmutableArray.CreateBuilder<RepositoryInfo>();
+                    HashSet<string> seen = [with(StringComparer.Ordinal)];
+
+                    foreach (RepositoryInfo repo in pair.Left)
+                    {
+                        if (seen.Add(repo.FullyQualifiedInterfaceName))
+                            merged.Add(repo);
+                    }
+
+                    foreach (RepositoryInfo repo in pair.Right)
+                    {
+                        if (seen.Add(repo.FullyQualifiedInterfaceName))
+                            merged.Add(repo);
+                    }
+
+                    return merged.ToImmutable();
+                });
+
+            context.RegisterSourceOutput(allInterfaceRepositories.Combine(isDisabledByMsBuild), static (sourceContext, pair) =>
             {
-                if (type.TypeKind != TypeKind.Interface || type.DeclaredAccessibility != Accessibility.Public)
-                    continue;
+                if (pair.Right)
+                    return;
 
-                bool openGen = type.IsGenericType && type.TypeArguments.Any(static t => t.TypeKind == TypeKind.TypeParameter);
-                if (openGen)
-                    continue;
-
-                RepositoryInfo? info = MapperFunctions.TryInspectRepositorySymbol(type, compilation, Location.None, template);
-                if (!info.HasValue || info.Value.Kind == RepositoryKind.Unknown)
-                    continue;
-
-                if (!seenInterfaces.Add(info.Value.FullyQualifiedInterfaceName))
-                    continue;
-
-                results.Add(info.Value);
-            }
-        }
-
-        return results.ToImmutable();
-    });
-
-            context.RegisterSourceOutput(referencedInterfaceRepositories.Combine(isDisabledByMsBuild), static (sourceContext, pair) =>
-            {
-                if (!pair.Right)
-                    EmitRepository(sourceContext, pair.Left);
+                foreach (RepositoryInfo repo in pair.Left)
+                    EmitRepository(sourceContext, repo);
             });
 
             context.RegisterSourceOutput(callDiagnostics.Combine(isDisabledByMsBuild), static (sourceContext, pair) =>
@@ -164,12 +190,6 @@ namespace EntityMapper.Generator
 
                 foreach (Diagnostic diagnostic in pair.Left)
                     sourceContext.ReportDiagnostic(diagnostic);
-            });
-
-            context.RegisterSourceOutput(interfaceRepositories.Combine(isDisabledByMsBuild), static (sourceContext, pair) =>
-            {
-                if (!pair.Right)
-                    EmitRepository(sourceContext, pair.Left);
             });
 
             context.RegisterSourceOutput(classRepositories.Combine(isDisabledByMsBuild), static (sourceContext, pair) =>
@@ -190,7 +210,7 @@ namespace EntityMapper.Generator
             IncrementalValueProvider<bool> hasRepositoryOptions = context.CompilationProvider
                 .Select(static (compilation, _) => compilation.GetTypeByMetadataName("EntityMapper.Core.Options.RepositoryOptions") is not null);
 
-            context.RegisterSourceOutput(interfaceRepositories.Collect().Combine(hasRepositoryOptions).Combine(isDisabledByMsBuild), static (sourceContext, tuple) =>
+            context.RegisterSourceOutput(allInterfaceRepositories.Combine(hasRepositoryOptions).Combine(isDisabledByMsBuild), static (sourceContext, tuple) =>
             {
                 if (tuple.Right)
                     return;
