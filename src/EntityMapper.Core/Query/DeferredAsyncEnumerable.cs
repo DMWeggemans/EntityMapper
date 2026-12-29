@@ -1,45 +1,44 @@
-﻿using EntityMapper.Models.Scopes;
-using System.Collections;
+﻿using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using EntityMapper.Models.Scopes;
 
-namespace EntityMapper.Core.Query
+namespace EntityMapper.Core.Query;
+
+internal sealed class DeferredAsyncEnumerable<T>(MappingScopeData scopeData) : IAsyncEnumerable<T>
 {
-    internal sealed class DeferredAsyncEnumerable<T>(MappingScopeData scopeData) : IAsyncEnumerable<T>
+    public IAsyncEnumerator<T> GetAsyncEnumerator(CancellationToken cancellationToken = default)
+        => new Enumerator(scopeData, cancellationToken);
+
+    private sealed class Enumerator(MappingScopeData scopeData, CancellationToken cancellationToken) : IAsyncEnumerator<T>
     {
-        public IAsyncEnumerator<T> GetAsyncEnumerator(CancellationToken cancellationToken = default)
-            => new Enumerator(scopeData, cancellationToken);
+        private bool HasExecuted;
 
-        private sealed class Enumerator(MappingScopeData scopeData, CancellationToken cancellationToken) : IAsyncEnumerator<T>
+        public T Current
+            => default!;
+
+        public async ValueTask<bool> MoveNextAsync()
         {
-            private bool IsInitialized;
-            private IEnumerator<T>? ItemsEnumerator;
+            if (HasExecuted)
+                return false;
 
-            public T Current
-                => ItemsEnumerator is not null ? ItemsEnumerator.Current : default!;
+            HasExecuted = true;
 
-            public ValueTask DisposeAsync()
+            if (scopeData.PendingCaptureAsync is not null)
             {
-                ItemsEnumerator?.Dispose();
-                ItemsEnumerator = null;
-                return ValueTask.CompletedTask;
+                CancellationToken token = scopeData.CancellationToken == default
+                    ? cancellationToken
+                    : scopeData.CancellationToken;
+
+                await scopeData.PendingCaptureAsync(token).ConfigureAwait(false);
             }
 
-            public async ValueTask<bool> MoveNextAsync()
-            {
-                if (!IsInitialized)
-                {
-                    IsInitialized = true;
-
-                    if (!scopeData.HasCapturedResult && scopeData.PendingCaptureAsync is not null)
-                        await scopeData.PendingCaptureAsync(cancellationToken).ConfigureAwait(false);
-
-                    if (scopeData.CapturedResult is IEnumerable<T> typedItems)
-                        ItemsEnumerator = typedItems.GetEnumerator();
-                    else if (scopeData.CapturedResult is IEnumerable untypedItems)
-                        ItemsEnumerator = untypedItems.Cast<T>().GetEnumerator();
-                }
-
-                return ItemsEnumerator?.MoveNext() ?? false;
-            }
+            // Yield 0 items to EF Core's ToListAsync<TSource>(); MappingScope.ExecuteAsync
+            // returns CastCapturedResult<TResult>(scopeData) from scopeData.CapturedResult.
+            return false;
         }
+
+        public ValueTask DisposeAsync()
+            => ValueTask.CompletedTask;
     }
 }

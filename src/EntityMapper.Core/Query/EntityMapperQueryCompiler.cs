@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query;
+using System.Collections;
 using System.Collections.Concurrent;
 using EntityMapper.Core.Rewriting;
 using EntityMapper.Models.Scopes;
@@ -101,6 +102,7 @@ namespace EntityMapper.Core.Query
                         typeof(Func<EntityMapperQueryCompiler, Expression, MappingScopeData, CancellationToken, Task>),
                         ExecuteAsyncListHelperMethod.MakeGenericMethod(t)));
 
+                scopeData.CancellationToken = cancellationToken;
                 scopeData.PendingCaptureAsync = ct => invoker(this, queryableQuery, scopeData, ct);
 
                 Func<MappingScopeData, object> factory = DeferredEnumerableFactoryCache.GetOrAdd(
@@ -113,26 +115,52 @@ namespace EntityMapper.Core.Query
             }
 
             if (returnType.IsGenericType
-                && returnType.GetGenericTypeDefinition() == typeof(Task<>)
-                && returnType.GetGenericArguments()[0] == scopeData.SourceType
-                && QueryProjectionRewriter.TryRewriteScalar(query, scopeData.SourceType, scopeData.Projection, out Expression scalarQuery, Options.MaxExpansionIterations))
+                && returnType.GetGenericTypeDefinition() == typeof(Task<>))
             {
-                Func<EntityMapperQueryCompiler, Expression, MappingScopeData, CancellationToken, Task> invoker = AsyncScalarCache.GetOrAdd(
-                    resultType,
-                    static t => (Func<EntityMapperQueryCompiler, Expression, MappingScopeData, CancellationToken, Task>)Delegate.CreateDelegate(
-                        typeof(Func<EntityMapperQueryCompiler, Expression, MappingScopeData, CancellationToken, Task>),
-                        ExecuteAsyncScalarHelperMethod.MakeGenericMethod(t)));
+                Type taskInnerType = returnType.GetGenericArguments()[0];
 
-                scopeData.CancellationToken = cancellationToken;
-                Task projectedTask = invoker(this, scalarQuery, scopeData, cancellationToken);
+                if (taskInnerType == scopeData.SourceType
+                    && QueryProjectionRewriter.TryRewriteScalar(query, scopeData.SourceType, scopeData.Projection, out Expression scalarQuery, Options.MaxExpansionIterations))
+                {
+                    Func<EntityMapperQueryCompiler, Expression, MappingScopeData, CancellationToken, Task> invoker = AsyncScalarCache.GetOrAdd(
+                        resultType,
+                        static t => (Func<EntityMapperQueryCompiler, Expression, MappingScopeData, CancellationToken, Task>)Delegate.CreateDelegate(
+                            typeof(Func<EntityMapperQueryCompiler, Expression, MappingScopeData, CancellationToken, Task>),
+                            ExecuteAsyncScalarHelperMethod.MakeGenericMethod(t)));
 
-                Func<Task, object?> factory = CompletedTaskFactoryCache.GetOrAdd(
-                    scopeData.SourceType,
-                    static sourceType => (Func<Task, object?>)Delegate.CreateDelegate(
-                        typeof(Func<Task, object?>),
-                        CreateCompletedTaskMethod.MakeGenericMethod(sourceType)));
+                    scopeData.CancellationToken = cancellationToken;
+                    Task projectedTask = invoker(this, scalarQuery, scopeData, cancellationToken);
 
-                return (TResult)factory(projectedTask)!;
+                    Func<Task, object?> factory = CompletedTaskFactoryCache.GetOrAdd(
+                        taskInnerType,
+                        static innerType => (Func<Task, object?>)Delegate.CreateDelegate(
+                            typeof(Func<Task, object?>),
+                            CreateCompletedTaskMethod.MakeGenericMethod(innerType)));
+
+                    return (TResult)factory(projectedTask)!;
+                }
+
+                if (TryGetCollectionElementType(taskInnerType, out Type? elementType)
+                    && elementType == scopeData.SourceType
+                    && QueryProjectionRewriter.TryRewriteQueryable(query, scopeData.SourceType, scopeData.Projection, out Expression listQuery, Options.MaxExpansionIterations))
+                {
+                    Func<EntityMapperQueryCompiler, Expression, MappingScopeData, CancellationToken, Task> invoker = AsyncListCache.GetOrAdd(
+                        resultType,
+                        static t => (Func<EntityMapperQueryCompiler, Expression, MappingScopeData, CancellationToken, Task>)Delegate.CreateDelegate(
+                            typeof(Func<EntityMapperQueryCompiler, Expression, MappingScopeData, CancellationToken, Task>),
+                            ExecuteAsyncListHelperMethod.MakeGenericMethod(t)));
+
+                    scopeData.CancellationToken = cancellationToken;
+                    Task projectedTask = invoker(this, listQuery, scopeData, cancellationToken);
+
+                    Func<Task, object?> factory = CompletedTaskFactoryCache.GetOrAdd(
+                        taskInnerType,
+                        static innerType => (Func<Task, object?>)Delegate.CreateDelegate(
+                            typeof(Func<Task, object?>),
+                            CreateCompletedTaskMethod.MakeGenericMethod(innerType)));
+
+                    return (TResult)factory(projectedTask)!;
+                }
             }
 
             return InnerCompiler.ExecuteAsync<TResult>(query, cancellationToken);
@@ -228,6 +256,38 @@ namespace EntityMapper.Core.Query
             {
                 MappingScope.Restore(previousScope);
             }
+        }
+
+        private static bool TryGetCollectionElementType(Type type, out Type? elementType)
+        {
+            if (type != typeof(string) && type.IsGenericType)
+            {
+                Type definition = type.GetGenericTypeDefinition();
+                if (definition == typeof(List<>)
+                    || definition == typeof(IList<>)
+                    || definition == typeof(ICollection<>)
+                    || definition == typeof(IReadOnlyList<>)
+                    || definition == typeof(IReadOnlyCollection<>)
+                    || definition == typeof(IEnumerable<>))
+                {
+                    elementType = type.GetGenericArguments()[0];
+                    return true;
+                }
+            }
+
+            if (type != typeof(string) && typeof(IEnumerable).IsAssignableFrom(type))
+            {
+                Type? iface = type.GetInterfaces()
+                    .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>));
+                if (iface is not null)
+                {
+                    elementType = iface.GetGenericArguments()[0];
+                    return true;
+                }
+            }
+
+            elementType = null;
+            return false;
         }
 
         private static DeferredAsyncEnumerable<TSource> CreateDeferredEnumerable<TSource>(MappingScopeData scopeData)
