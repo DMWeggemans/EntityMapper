@@ -1,10 +1,10 @@
+﻿using EntityMapper.Generator.Enums;
 using System.Collections.Immutable;
-using EntityMapper.Generator.Enums;
 
 namespace EntityMapper.Generator.Models
 {
-    public record struct RepositoryInfo(
-        string Namespace,
+    public readonly record struct RepositoryInfo(
+        string NamespaceName,
         string InterfaceName,
         string FullyQualifiedInterfaceName,
         string EntityTypeName,

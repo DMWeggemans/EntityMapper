@@ -1,14 +1,11 @@
-<Project Sdk="Microsoft.NET.Sdk">
-
+﻿<Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
 		<TargetFramework>net10.0</TargetFramework>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
-
+		<IsPackable>true</IsPackable>
 		<PackageId>EntityMapper.Models</PackageId>
 		<Version>10.0.0</Version>
-		<Authors>D.M. Weggemans</Authors>
-		<RootNamespace>EntityMapper.Models</RootNamespace>
+		<Authors>Daan Weggemans</Authors>
 	</PropertyGroup>
-
 </Project>

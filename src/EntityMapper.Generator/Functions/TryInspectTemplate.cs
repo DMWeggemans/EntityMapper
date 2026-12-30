@@ -1,9 +1,7 @@
 ﻿using Microsoft.CodeAnalysis.CSharp.Syntax;
 using EntityMapper.Generator.Diagnostics;
 using EntityMapper.Generator.Models;
-using System.Collections.Generic;
 using Microsoft.CodeAnalysis;
-using System.Linq;
 
 namespace EntityMapper.Generator.Functions
 {
@@ -11,12 +9,12 @@ namespace EntityMapper.Generator.Functions
     {
         public static RepositoryTemplateInfo TryInspectTemplate(Compilation compilation, List<Diagnostic> diagnostics)
         {
-            foreach (SyntaxTree tree in compilation.SyntaxTrees)
+            foreach (SyntaxTree syntaxTree in compilation.SyntaxTrees)
             {
-                SemanticModel semanticModel = compilation.GetSemanticModel(tree);
-                SyntaxNode root = tree.GetRoot();
+                SemanticModel semanticModel = compilation.GetSemanticModel(syntaxTree);
+                SyntaxNode rootNode = syntaxTree.GetRoot();
 
-                foreach (InvocationExpressionSyntax invocation in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+                foreach (InvocationExpressionSyntax invocation in rootNode.DescendantNodes().OfType<InvocationExpressionSyntax>())
                 {
                     if (invocation.Expression is not MemberAccessExpressionSyntax memberAccess || memberAccess.Name.Identifier.Text != "SetTemplate")
                         continue;
@@ -27,10 +25,10 @@ namespace EntityMapper.Generator.Functions
                     ExpressionSyntax implementationExpression = invocation.ArgumentList.Arguments[0].Expression;
                     ExpressionSyntax interfaceExpression = invocation.ArgumentList.Arguments[1].Expression;
 
-                    Optional<object?> implementationConst = semanticModel.GetConstantValue(implementationExpression);
-                    Optional<object?> interfaceConst = semanticModel.GetConstantValue(interfaceExpression);
+                    Optional<object?> implementationConstant = semanticModel.GetConstantValue(implementationExpression);
+                    Optional<object?> interfaceConstant = semanticModel.GetConstantValue(interfaceExpression);
 
-                    if (!implementationConst.HasValue || implementationConst.Value is not string implementationTemplate || !interfaceConst.HasValue || interfaceConst.Value is not string interfaceTemplate)
+                    if (!implementationConstant.HasValue || implementationConstant.Value is not string implementationTemplate || !interfaceConstant.HasValue || interfaceConstant.Value is not string interfaceTemplate)
                     {
                         diagnostics.Add(Diagnostic.Create(MappingDiagnostics.NonConstantRepositoryTemplate, invocation.GetLocation()));
                         return RepositoryTemplateInfo.Default;
@@ -42,30 +40,21 @@ namespace EntityMapper.Generator.Functions
                         return RepositoryTemplateInfo.Default;
                     }
 
-                    if (string.Equals(implementationTemplate, interfaceTemplate, System.StringComparison.Ordinal))
+                    if (string.Equals(implementationTemplate, interfaceTemplate, StringComparison.Ordinal))
                     {
-                        diagnostics.Add(Diagnostic.Create(
-                            MappingDiagnostics.DuplicateRepositoryTemplate,
-                            invocation.GetLocation(),
-                            implementationTemplate));
+                        diagnostics.Add(Diagnostic.Create(MappingDiagnostics.DuplicateRepositoryTemplate, invocation.GetLocation(), implementationTemplate));
                         return RepositoryTemplateInfo.Default;
                     }
 
                     if (!HasPrefixOrSuffix(implementationTemplate))
                     {
-                        diagnostics.Add(Diagnostic.Create(
-                            MappingDiagnostics.MissingRepositoryTemplateAffix,
-                            invocation.GetLocation(),
-                            implementationTemplate));
+                        diagnostics.Add(Diagnostic.Create(MappingDiagnostics.MissingRepositoryTemplateAffix, invocation.GetLocation(), implementationTemplate));
                         return RepositoryTemplateInfo.Default;
                     }
 
                     if (!HasPrefixOrSuffix(interfaceTemplate))
                     {
-                        diagnostics.Add(Diagnostic.Create(
-                            MappingDiagnostics.MissingRepositoryTemplateAffix,
-                            invocation.GetLocation(),
-                            interfaceTemplate));
+                        diagnostics.Add(Diagnostic.Create(MappingDiagnostics.MissingRepositoryTemplateAffix, invocation.GetLocation(), interfaceTemplate));
                         return RepositoryTemplateInfo.Default;
                     }
 
@@ -82,33 +71,31 @@ namespace EntityMapper.Generator.Functions
             if (string.IsNullOrWhiteSpace(template))
                 return false;
 
-            int count = 0;
-            int index = 0;
+            int tokenCount = 0;
+            int searchIndex = 0;
 
             while (true)
             {
-                int found = template.IndexOf(token, index, System.StringComparison.Ordinal);
-                if (found < 0)
-                {
+                int foundIndex = template.IndexOf(token, searchIndex, StringComparison.Ordinal);
+                if (foundIndex < 0)
                     break;
-                }
 
-                count++;
-                index = found + token.Length;
+                tokenCount++;
+                searchIndex = foundIndex + token.Length;
             }
 
-            return count == 1;
+            return tokenCount == 1;
         }
 
         private static bool HasPrefixOrSuffix(string template)
         {
             const string token = RepositoryTemplateInfo.RepositoryNameToken;
-            int index = template.IndexOf(token, System.StringComparison.Ordinal);
-            if (index < 0)
+            int tokenIndex = template.IndexOf(token, StringComparison.Ordinal);
+            if (tokenIndex < 0)
                 return false;
 
-            bool hasPrefix = index > 0;
-            bool hasSuffix = index + token.Length < template.Length;
+            bool hasPrefix = tokenIndex > 0;
+            bool hasSuffix = tokenIndex + token.Length < template.Length;
             return hasPrefix || hasSuffix;
         }
     }

@@ -1,4 +1,4 @@
-namespace EntityMapper.Generator.Enums
+﻿namespace EntityMapper.Generator.Enums
 {
     public enum MappedReturnKind
     {

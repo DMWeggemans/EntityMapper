@@ -1,8 +1,8 @@
-using EntityMapper.Generator.Enums;
+﻿using EntityMapper.Generator.Enums;
 
 namespace EntityMapper.Generator.Models
 {
-    public record struct RepositoryMethodInfo(
+    public readonly record struct RepositoryMethodInfo(
         string Name,
         string ParameterList,
         string ArgumentList,

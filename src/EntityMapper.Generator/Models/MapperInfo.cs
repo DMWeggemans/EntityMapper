@@ -1,9 +1,9 @@
-namespace EntityMapper.Generator.Models
+﻿namespace EntityMapper.Generator.Models
 {
-    public record struct MapperInfo(
-        string Namespace,
-        string SourceType,
-        string ResultType,
+    public readonly record struct MapperInfo(
+        string NamespaceName,
+        string SourceTypeName,
+        string ResultTypeName,
         bool IsBound,
         DiagnosticReport? Diagnostic
     );
