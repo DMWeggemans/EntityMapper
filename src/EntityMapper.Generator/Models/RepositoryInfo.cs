@@ -13,7 +13,6 @@ namespace EntityMapper.Generator.Models
         RepositoryKind Kind,
         bool HasExpressionExpander,
         bool HasMappingScope,
-        bool HasInternalsVisibleToExtensions,
         ImmutableArray<RepositoryMethodInfo> Methods,
         ImmutableArray<DiagnosticReport> Diagnostics
     );

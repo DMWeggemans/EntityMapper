@@ -1,4 +1,5 @@
-﻿using EntityMapper.Generator.Models;
+﻿using EntityMapper.Generator.Extensions;
+using EntityMapper.Generator.Models;
 using EntityMapper.Generator.Enums;
 using System.Text;
 
@@ -8,7 +9,7 @@ namespace EntityMapper.Generator.Generations
     {
         public static string Generate(RepositoryInfo info)
         {
-            bool isOpenGeneric = IsOpenGenericRepository(info);
+            bool isOpenGeneric = info.IsOpenGenericRepository();
             string typeParameters = isOpenGeneric ? "<TEntity, TResult>" : "<TResult>";
             string genericConstraint = isOpenGeneric ? " where TEntity : class" : string.Empty;
             string entityParameter = isOpenGeneric ? "TEntity" : info.EntityTypeName;
@@ -77,15 +78,6 @@ namespace EntityMapper.Generator.Generations
             builder.AppendLine("}");
             return builder.ToString();
         }
-
-        private static bool IsOpenGenericRepository(RepositoryInfo info)
-            => info.InterfaceName.IndexOf('<') >= 0
-               || info.EntityTypeName is "TEntity"
-               || (!info.EntityTypeName.Contains(".", StringComparison.Ordinal)
-                   && !info.EntityTypeName.Contains("::", StringComparison.Ordinal)
-                   && info.EntityTypeName.Length > 1
-                   && char.IsUpper(info.EntityTypeName[0])
-                   && char.IsUpper(info.EntityTypeName[1]));
 
         private static bool IsAsyncMappedReturn(MappedReturnKind kind)
             => kind is MappedReturnKind.TaskOfEntity or MappedReturnKind.TaskOfList or MappedReturnKind.TaskOfReadOnlyList or MappedReturnKind.TaskOfEnumerable;

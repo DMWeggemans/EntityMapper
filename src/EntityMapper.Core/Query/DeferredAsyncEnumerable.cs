@@ -33,8 +33,8 @@ internal sealed class DeferredAsyncEnumerable<T>(MappingScopeData scopeData) : I
                 await scopeData.PendingCaptureAsync(token).ConfigureAwait(false);
             }
 
-            // Yield 0 items to EF Core's ToListAsync<TSource>(); MappingScope.ExecuteAsync
-            // returns CastCapturedResult<TResult>(scopeData) from scopeData.CapturedResult.
+            // Yield 0 items to EF Core's ToListAsync<TSource>().
+            // MappingScope.ExecuteAsync returns CastCapturedResult<TResult>(scopeData) from scopeData.CapturedResult.
             return false;
         }
 

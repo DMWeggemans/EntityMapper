@@ -42,7 +42,6 @@ namespace EntityMapper.Generator.Functions
                     RepositoryKind.Unknown,
                     false,
                     false,
-                    false,
                     [],
                     diagnostics.ToImmutable()
                 );
@@ -94,7 +93,6 @@ namespace EntityMapper.Generator.Functions
                 RepositoryKind.Custom,
                 hasExpressionExpander,
                 hasMappingScope,
-                false,
                 methods.ToImmutable(),
                 diagnostics.ToImmutable()
             );
@@ -124,7 +122,6 @@ namespace EntityMapper.Generator.Functions
                 $"{baseName}MapProxy",
                 $"{baseName}MapExtensions",
                 RepositoryKind.Custom,
-                false,
                 false,
                 false,
                 [],

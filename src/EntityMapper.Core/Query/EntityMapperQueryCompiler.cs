@@ -1,11 +1,11 @@
 ﻿using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query;
-using System.Collections;
 using System.Collections.Concurrent;
 using EntityMapper.Core.Rewriting;
 using EntityMapper.Models.Scopes;
 using EntityMapper.Core.Options;
 using System.Linq.Expressions;
+using System.Collections;
 using System.Reflection;
 
 namespace EntityMapper.Core.Query
